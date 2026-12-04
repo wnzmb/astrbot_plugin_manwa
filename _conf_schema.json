@@ -154,12 +154,6 @@
     "description": "每人历史保留条数",
     "slider": {"min": 0, "max": 10000, "step": 10}
   },
-  "history_all_enabled": {
-    "type": "bool",
-    "default": true,
-    "description": "允许管理员查看全部历史",
-    "hint": "关闭后 /mwhis -all 对管理员提示已关闭；普通用户仍然只能看自己的历史。"
-  },
   "subscribe_interval": {
     "type": "int",
     "default": 3600,

@@ -1,6 +1,6 @@
 # JM / MW 同命令实现对比
 
-对比对象：`astrbot_plugin_jmcomic`（下文简称 **jm**，v0.7.26）与 `astrbot_plugin_manwa`（下文简称 **mw**，v0.3.11）。
+对比对象：`astrbot_plugin_jmcomic`（下文简称 **jm**，v0.7.26）与 `astrbot_plugin_manwa`（下文简称 **mw**，v0.3.14）。
 
 只比较两边都有的命令。每条命令按“用户输入 → 中间提示 → 网络请求 → 磁盘副作用 → 最终输出”的顺序写；随漫画变化的标题、ID、页数、时间等一律用 `{占位符}`。
 
@@ -33,7 +33,7 @@
 
 ### 0.1 `_conf_schema.json` 差异
 
-当前 schema：jm 46 个配置项，mw 38 个，共同项 34 个。
+当前 schema：jm 46 个配置项，mw 37 个，共同项 34 个。
 
 仅 jm 有（12 项）：
 
@@ -43,10 +43,10 @@ comment_count, confirm_timeout, tease_enabled, convert_enabled,
 convert_comment, dual_search
 ```
 
-仅 mw 有（4 项）：
+仅 mw 有（3 项）：
 
 ```text
-domain_refresh_hours, list_page_limit, jpeg_quality, history_all_enabled
+domain_refresh_hours, list_page_limit, jpeg_quality
 ```
 
 共同项的 `type` / `default` / `slider` 已按 jm 对齐，当前没有数值差异。包括：
@@ -60,7 +60,7 @@ domain_refresh_hours, list_page_limit, jpeg_quality, history_all_enabled
 按功能归类：
 
 - jm 独有：账号登录（`client_type` / `username` / `password` / `login_ttl_minutes` / `owner_ids`）、评论（`comment_count` / `convert_comment`）、繁转简总开关（`convert_enabled`）、简繁双搜（`dual_search`）、缓存过期（`cache_days`）、下载次数调侃（`tease_enabled`）。
-- mw 独有：域名池刷新（`domain_refresh_hours`）、搜索结果截断（`list_page_limit`）、JPEG 质量（`jpeg_quality`）、管理员全部历史开关（`history_all_enabled`）。
+- mw 独有：域名池刷新（`domain_refresh_hours`）、搜索结果截断（`list_page_limit`）、JPEG 质量（`jpeg_quality`）。
 - `include_info_page` 两边都同时影响 PDF 和 ZIP；mw 的 schema 文案已明确写成“PDF/ZIP 加信息页”。
 
 管理员 `-all` 不在 `_conf_schema.json` 里：jm 和 mw 都读 AstrBot 全局 `data/cmd_config.json` 的 `admins_id`，由 AstrBot 注入 `role=admin`，插件侧统一用 `event.is_admin()` / `role == "admin"` 判断。jm schema 里的 `owner_ids` 是 JM 账号号主，不是管理员。
@@ -1114,14 +1114,15 @@ P{章节ID}_第{话序号}话_p031-050/031.webp
 普通分页：
 
 ```text
-🗂️ 下载历史 第 {页码}/{总页数} 页 · 共 {条数} 条
-· {YYYY-MM-DD HH:MM} [MW{漫画ID}] 《{标题}》  {话数} 话 / {页数} 页 / {大小}MB
+📜 下载历史（第 {页码}/{总页数}页，共 {条数}条）：
+
+1. [MW{漫画ID}] {标题前30字}  ({大小}MB)  {时间}
 ...
 
-下一页：/mwhis {页码+1}（或发「下页」）
+下一页：/mwhis {页码+1}
 上一页：/mwhis {页码-1}
 
-清空：/mwhis clear
+/mwhis clear 清空历史
 ```
 
 没有记录：
@@ -1143,7 +1144,7 @@ P{章节ID}_第{话序号}话_p031-050/031.webp
 🔙 回到最后一页：/mwhis {总页数}
 ```
 
-管理员 `-all`（每页每人 10 条）：
+管理员 `-all`（每页每人 10 条，无独立开关，和 jm 一样只判断管理员身份）：
 
 ```text
 🗂️ 全部成员下载历史（{用户数}人，共{条数}条，第{页码}/{总页数}页）
@@ -1156,22 +1157,21 @@ P{章节ID}_第{话序号}话_p031-050/031.webp
 下一页：/mwhis -all {页码+1}
 ```
 
-`history_all_enabled=false` 时，管理员执行 `/mwhis -all` 会提示 `⚠️ 管理员查看全部历史已关闭`；普通用户仍然只能看自己的历史。
-
 存储：`{数据目录}\history.json`，结构 `{用户ID: [{id,title,chapters,pages,files,size_mb,time}, ...]}`。
 
 ### 差异要点
 
 | 项目 | jm | mw |
 | --- | --- | --- |
-| 标题 | `📜 下载历史` | `🗂️ 下载历史` |
-| 单条字段 | 大小、时间 | 时间、话数、页数、大小 |
+| 普通历史 | `📜`、编号、标题前 30 字、大小、时间 | 已按 jm 版式对齐，仅 ID 前缀为 `MW` |
+| 普通翻页提示 | `下一页：/jmhis N`、上一页、`/jmhis clear` | 结构相同，命令换为 `/mwhis` |
+| 管理员 `-all` 标题 | `📜 全部成员下载历史` | `🗂️ 全部成员下载历史` |
+| 管理员 `-all` 单条 | 编号、`[JM]`、标题前 30 字、大小、时间 | 编号、时间、`[MW]`、完整标题、话数、页数、大小 |
 | 管理员多用户 | `-all`，逐用户分组，每人每页 10 条 | 同样有 `-all`，每人每页 10 条 |
+| 管理员开关 | 无，只判断管理员身份 | 同样无独立开关 |
 | 清空文案 | `你的下载历史已清空` | 同样 |
 | 超页处理 | 单独提示并给回到末页命令 | 同样 |
 | 页码校验 | 严格正整数 | 同样 |
-| 标题长度 | 截 30 字 | 完整标题 |
-| 翻页提示 | `下一页：/jmhis N` | `下一页：/mwhis N（或发「下页」）` |
 
 ---
 

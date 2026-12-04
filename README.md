@@ -21,7 +21,6 @@
 | `photo_threads` / `image_threads` | 2 / 5 | 话并发 / 单话图片并发；调高更快，但更容易被站点限流 |
 | `pdf_page_limit` | 100 | 超过自动分册 |
 | `per_page` | 10 | 话列表/下载历史每页条数（5–20） |
-| `history_all_enabled` | 开 | 是否允许管理员用 `/mwhis -all` 查看全部成员历史 |
 | `list_page_limit` | 0 | 搜索结果每条消息最多显示几条；0=不截断（站点一页给多少显示多少），上限 50 |
 | `page_prefetch_pages` | 2 | 话页数后台预取几页（每页 10 话）；0=不预取 |
 | `domain_refresh_hours` | 24 | 域名池自动刷新间隔；启动时也会检查一次，0=关闭 |

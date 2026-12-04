@@ -95,7 +95,6 @@ class PluginSettings:
     page_turn_timeout: int = 60
     page_turn_keyword_enabled: bool = True
     history_max: int = 200
-    history_all_enabled: bool = True
 
     subscribe_interval: int = 3600
     subscription_push_limit: int = 10
@@ -214,7 +213,6 @@ class PluginSettings:
             page_turn_timeout=min(600, max(0, as_int("page_turn_timeout", 60))),
             page_turn_keyword_enabled=as_bool("page_turn_keyword_enabled", True),
             history_max=min(10000, max(0, as_int("history_max", 200))),
-            history_all_enabled=as_bool("history_all_enabled", True),
             subscribe_interval=min(86400, max(0, as_int("subscribe_interval", 3600))),
             subscription_push_limit=min(30, max(1, as_int("subscription_push_limit", 10))),
             daily_file_limit=min(500, max(0, as_int("daily_file_limit", 0))),

@@ -58,7 +58,7 @@ def build_help(settings) -> str:
         "━━━━━━━━━━━━━━━\n"
         "📊 其他：\n"
         "  /mwhis [页码|clear]               下载历史\n"
-        "  /mwhis -all [页码]                管理员看全部成员历史（可配开关）\n"
+        "  /mwhis -all [页码]                管理员看全部成员历史\n"
         "  /mwdomain [refresh]               域名状态；refresh 立即重抓发布页\n"
         "  /mwupdate                         查看更新日志\n"
         "  /mwhelp                           本帮助\n"
@@ -72,6 +72,11 @@ def build_help(settings) -> str:
 
 
 CHANGELOG = """📝 更新日志
+
+v0.3.14
+· mwhis 普通历史版式对齐 jmhis：📜 标题、编号单条、标题截 30 字、只显示大小/时间
+· 删除 history_all_enabled；管理员 -all 与 jm 一样直接按管理员身份读取
+· history.json 非 dict 时按空历史处理，避免损坏文件导致 .get 报错
 
 v0.3.13
 · mwnext 对齐 jmnext：无会话文案、先清会话再翻页、末页判断、未知路由静默

@@ -33,7 +33,6 @@ class ConfigTest(unittest.TestCase):
         self.assertTrue(settings.send_cover)
         self.assertTrue(settings.convert_tags)
         self.assertTrue(settings.convert_author)
-        self.assertTrue(settings.history_all_enabled)
 
     def test_detail_convert_and_cover_switches(self):
         settings = make_settings(
@@ -42,7 +41,6 @@ class ConfigTest(unittest.TestCase):
         self.assertFalse(settings.send_cover)
         self.assertFalse(settings.convert_tags)
         self.assertFalse(settings.convert_author)
-        self.assertFalse(make_settings({"history_all_enabled": False}).history_all_enabled)
 
     def test_domains_support_comma_separated_and_dedupe(self):
         settings = make_settings({"domain": "https://manwaup.cc/, manwaun.cc,manwaup.cc"})

@@ -43,6 +43,13 @@ class FakeAccess:
 class FakeMessaging:
     plain = staticmethod(lambda event, text: text)
 
+    class _Text:
+        @staticmethod
+        def safe_text(text, convert=False):
+            return text
+
+    text = _Text()
+
 
 class FakePagination:
     def __init__(self):
@@ -90,11 +97,11 @@ def make_items(count, start=1):
     ]
 
 
-def make_handler(history, admin=False, per_page=2, history_all_enabled=True):
+def make_handler(history, admin=False, per_page=2):
     return LibraryHandler(
         settings=SimpleNamespace(
             per_page=per_page,
-            history_all_enabled=history_all_enabled,
+            convert_title=True,
         ),
         access=FakeAccess(admin=admin),
         catalog=None,
@@ -139,8 +146,13 @@ class HistoryTest(unittest.TestCase):
 
         messages = run(handler, FakeEvent("/mwhis 2"))
 
+        self.assertIn("📜 下载历史（第2/3页，共5条）：", messages[0])
+        self.assertIn("3. [MW3] 测试漫画3  (1.5MB)  2026-12-04 22:00", messages[0])
+        self.assertNotIn("话 /", messages[0])
         self.assertIn("上一页：/mwhis 1", messages[0])
         self.assertIn("下一页：/mwhis 3", messages[0])
+        self.assertNotIn("（或发「下页」）", messages[0])
+        self.assertIn("/mwhis clear 清空历史", messages[0])
         self.assertEqual(
             handler.pagination.remembered,
             [("/mwhis 3", 2, True, 3)],
@@ -154,8 +166,27 @@ class HistoryTest(unittest.TestCase):
 
         self.assertIn("上一页：/mwhis 2", messages[0])
         self.assertNotIn("下一页：/mwhis 4", messages[0])
-        self.assertIn("清空：/mwhis clear", messages[0])
+        self.assertIn("/mwhis clear 清空历史", messages[0])
         self.assertEqual(handler.pagination.remembered, [("", 3, False, 3)])
+
+    def test_plain_history_truncates_title_like_jmhis(self):
+        long_title = "测试" + "漫" * 35
+        history = FakeHistory(
+            user_items=[
+                {
+                    "id": "9",
+                    "title": long_title,
+                    "size_mb": 2.0,
+                    "time": "2026-12-05 10:00",
+                }
+            ]
+        )
+        handler = make_handler(history)
+
+        messages = run(handler, FakeEvent("/mwhis"))
+
+        self.assertIn("1. [MW9] " + long_title[:30] + "  (2.0MB)  2026-12-05 10:00", messages[0])
+        self.assertNotIn(long_title, messages[0])
 
     def test_clear_uses_async_service_and_clears_session(self):
         history = FakeHistory(user_items=make_items(2))
@@ -193,15 +224,6 @@ class HistoryTest(unittest.TestCase):
         messages = run(handler, FakeEvent("/mwhis -all"))
 
         self.assertIn("只有管理员可以使用 /mwhis -all", messages[0])
-        self.assertEqual(history.load_calls, 0)
-
-    def test_all_can_be_disabled_by_config(self):
-        history = FakeHistory(all_items={"1": make_items(1)})
-        handler = make_handler(history, admin=True, history_all_enabled=False)
-
-        messages = run(handler, FakeEvent("/mwhis -all"))
-
-        self.assertIn("管理员查看全部历史已关闭", messages[0])
         self.assertEqual(history.load_calls, 0)
 
 

@@ -149,6 +149,17 @@ class LibraryHandler:
             f"{item.get('pages', 0)} 页 / {item.get('size_mb', 0)}MB"
         )
 
+    def _history_line_plain(self, item: dict, index: int) -> str:
+        """普通历史单条，版式对齐 jmhis：编号、截断标题、大小、时间。"""
+        title = item.get("title", "")
+        safe_text = getattr(getattr(self.messaging, "text", None), "safe_text", None)
+        if safe_text:
+            title = safe_text(title, getattr(self.settings, "convert_title", True))
+        return (
+            f"{index}. [MW{item.get('id', '')}] {title[:30]}  "
+            f"({item.get('size_mb', '?')}MB)  {item.get('time', '')}"
+        )
+
     async def history(self, event: AstrMessageEvent):
         if not self.access.check_permission(event):
             yield self.messaging.plain(event, self.access.permission_denied_text(event))
@@ -185,9 +196,6 @@ class LibraryHandler:
 
             if not self.access.is_admin(event):
                 yield self.messaging.plain(event, "⚠️ 只有管理员可以使用 /mwhis -all")
-                return
-            if not getattr(self.settings, "history_all_enabled", True):
-                yield self.messaging.plain(event, "⚠️ 管理员查看全部历史已关闭")
                 return
             data = await self.history_service.load_async()
             active_users = [(uid, items) for uid, items in data.items() if items]
@@ -272,15 +280,22 @@ class LibraryHandler:
             return
 
         chunk = items[(page - 1) * per_page: page * per_page]
-        lines = [f"🗂️ 下载历史 第 {page}/{total_pages} 页 · 共 {len(items)} 条"]
-        lines.extend(self._history_line(item) for item in chunk)
+        start = (page - 1) * per_page
+        lines = [
+            f"📜 下载历史（第{page}/{total_pages}页，共{len(items)}条）：",
+            "",
+        ]
+        lines.extend(
+            self._history_line_plain(item, start + offset)
+            for offset, item in enumerate(chunk, 1)
+        )
         if page < total_pages:
             lines.append("")
-            lines.append(f"下一页：/mwhis {page + 1}（或发「下页」）")
+            lines.append(f"下一页：/mwhis {page + 1}")
         if page > 1:
             lines.append(f"上一页：/mwhis {page - 1}")
         lines.append("")
-        lines.append("清空：/mwhis clear")
+        lines.append("/mwhis clear 清空历史")
 
         next_cmd = f"/mwhis {page + 1}" if page < total_pages else ""
         self.pagination.remember(

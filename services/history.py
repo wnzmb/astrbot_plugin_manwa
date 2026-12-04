@@ -17,7 +17,9 @@ class HistoryService:
     def _load(self) -> dict:
         try:
             if self.path.exists():
-                return json.loads(self.path.read_text(encoding="utf-8"))
+                data = json.loads(self.path.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    return data
         except Exception:
             pass
         return {}
