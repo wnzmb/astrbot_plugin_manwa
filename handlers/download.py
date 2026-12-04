@@ -122,7 +122,8 @@ class DownloadHandler:
                 ):
                     yield message
         except asyncio.CancelledError:
-            yield self.messaging.plain(event, "⏹️ 当前下载已停止")
+            # 停止提示统一由 stop() 发出，这里不再重复回复
+            raise
         finally:
             tasks = self.state.download_tasks.get(user_id)
             if tasks is not None:
@@ -145,7 +146,11 @@ class DownloadHandler:
                 id=context.get("book_id") or str(target),
                 title=context.get("title") or f"章节 {target}",
             )
-            chapter = Chapter(id=str(target), title=context.get("title", ""), index=1)
+            chapter = Chapter(
+                id=str(target),
+                title=context.get("chapter_title") or context.get("title", ""),
+                index=context.get("chapter_index") or 1,
+            )
             comic.chapters = [chapter]
             return comic, chapter
 
@@ -345,4 +350,4 @@ class DownloadHandler:
             return
         for task in list(tasks):
             task.cancel()
-        yield self.messaging.plain(event, f"⏹️ 已请求停止 {len(tasks)} 个下载任务")
+        yield self.messaging.plain(event, f"⏹️ 当前下载已停止（{len(tasks)} 个任务）")

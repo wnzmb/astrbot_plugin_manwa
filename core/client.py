@@ -233,10 +233,32 @@ class ManwaClient:
         if book_match:
             book_id = book_match.group(1)
         title = ""
+        chapter_title = ""
+        chapter_index = 1
+        if book_id:
+            try:
+                title = (await self.detail(book_id)).title
+            except Exception:
+                title = ""
         title_match = re.search(r"<title>(.*?)</title>", html, re.S)
         if title_match:
-            title = parsing.clean(title_match.group(1))
-        return {"id": chapter_id, "book_id": book_id, "title": title, "images": images}
+            raw = parsing.clean(title_match.group(1))
+            chapter_match = re.search(r"第\s*(\d+)\s*话[^-]*", raw)
+            if chapter_match:
+                chapter_index = int(chapter_match.group(1))
+                chapter_title = chapter_match.group(0).strip()
+            if not title:
+                raw = re.sub(r"[-_|].*?在线阅读.*$", "", raw)
+                raw = re.split(r"\s*[-_|]\s*第\s*\d+\s*话", raw)[0]
+                title = raw.strip()
+        return {
+            "id": chapter_id,
+            "book_id": book_id,
+            "title": title,
+            "chapter_title": chapter_title,
+            "chapter_index": chapter_index,
+            "images": images,
+        }
 
     async def probe(self, target_id: str) -> tuple[str, object]:
         """判断一个数字是书号还是章节号：先试详情，再试章节页。"""

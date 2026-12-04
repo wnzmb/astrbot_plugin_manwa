@@ -21,9 +21,19 @@ class SubscribeHandler:
             return
 
         action = args[0].lower()
-        if action in ("del", "remove", "rm", "取消") and len(args) >= 2:
+        del_words = ("del", "remove", "rm", "取消")
+        if action in del_words:
+            if len(args) < 2:
+                yield self.messaging.plain(event, "用法：/mwsub del <书号>")
+                return
             yield self.messaging.plain(
                 event, await self.subscriptions.remove(umo, args[1])
+            )
+            return
+        if len(args) >= 2 and any(token.lower() in del_words for token in args[1:]):
+            # 容忍 /mwsub <书号> del 这种词序
+            yield self.messaging.plain(
+                event, await self.subscriptions.remove(umo, args[0])
             )
             return
         if action in ("list", "ls", "列表"):

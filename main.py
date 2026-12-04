@@ -30,7 +30,7 @@ from .services.subscriptions import SubscriptionService
 from .services.text import TextService
 
 
-@register("astrbot_plugin_manwa", "wnzmb", "漫蛙漫画下载插件（manwarp.cc）", "0.1.2")
+@register("astrbot_plugin_manwa", "wnzmb", "漫蛙漫画下载插件（manwarp.cc）", "0.1.3")
 class ManwaPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig | dict[str, Any] | None = None):
         super().__init__(context)
@@ -104,7 +104,7 @@ class ManwaPlugin(Star):
         )
 
         logger.info(
-            f"Manwa 插件初始化完成 v0.1.2，域名序: {settings.domains}，"
+            f"Manwa 插件初始化完成 v0.1.3，域名序: {settings.domains}，"
             f"代理: {'已启用' if settings.use_proxy else '直连'}"
         )
 
