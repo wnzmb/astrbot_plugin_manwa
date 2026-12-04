@@ -57,6 +57,24 @@ data/plugin_data/astrbot_plugin_manwa/
 └── zips/
 ```
 
+## 参考项目
+
+写这个插件前把能找到的 manwa 抓取实现都拉下来读过一遍，下面标明**实际用到了什么**；除 AES 密钥外，所有 CSS/正则选择器、接口行为和边界都在 2026-12-04 对 `manwarp.cc` 重新实测过，没有直接复制上述项目的代码。
+
+| 项目 | 实际参考的内容 |
+|---|---|
+| [wnzmb/astrbot_plugin_jmcomic](https://github.com/wnzmb/astrbot_plugin_jmcomic) | 整体骨架：`core / services / handlers` 分层、`@register` + `@filter.command` 写法、`event.plain_result/chain_result` 用法、PDF 按页分册与 ZIP 按话数+页数合并、缓存目录命名、翻页会话、限额/历史/订阅的实现思路 |
+| [Walter498/manwa-source](https://github.com/Walter498/manwa-source) | **关键**：正文图 AES-128-CBC 解密的 key/iv（`my2ecret782ecret`）。它的目标是 `manwa.me`（国内 DNS 被污染，实测不可用），其余接口未采用 |
+| [Hpeter2004/manwa-downloader](https://github.com/Hpeter2004/manwa-downloader) | 镜像域名池与断点续传/重试策略的思路（域名池里绝大多数已失效，最终只保留 `manwarp.cc`） |
+| [hp5588/venera-sources](https://github.com/hp5588/venera-sources) | `sources/manwame.js` 的 `/category?format=json` 签名请求思路；目标站不同，未采用 |
+| [shixuit/venera-next-manwa-me-source](https://github.com/shixuit/venera-next-manwa-me-source) | `/getBooks` JSON + Cookie 注入方案；目标站不同，未采用 |
+| [lvpengxiao/manga-downloader](https://github.com/lvpengxiao/manga-downloader) | `manwaba.com` 的 Playwright 抓取与 `/api/search` 用法，确认了 manwaba 系与 manwarp 是两套后端 |
+| [cygy5c9yj4-hash/mccms](https://github.com/cygy5c9yj4-hash/mccms) | 多站聚合里记录的「路径式分页翻不动、只认查询参数」踩坑，直接对应本站 `/booklist/2` 无效、必须 `?page=2` |
+| [venera-configs](https://github.com/venera-app/venera-configs) / [wnzmb/venera-configs-wujiajun](https://github.com/wnzmb/venera-configs-wujiajun) | `manwaba.js`（mwuu JSON API 版）与 `manwa.js`（SSR 版）两份源配置，前期摸站点结构和字段的主要依据；实验产物 `manwa.v2.js` 就是这条线 |
+| [AstrBot](https://github.com/AstrBotDevs/AstrBot) | 插件框架本身：`Star` / `register` / `filter` / `MessageChain` / `AstrBotConfig` |
+
+依赖库：`aiohttp`、`img2pdf`、`reportlab`、`Pillow`、`pycryptodome`、`zhconv`、`pypinyin`、`PySocks`。
+
 ## 已知限制
 
 - 搜索是站内全文命中，**不能限定字段**（作者名会混入标题含同词的结果）。
