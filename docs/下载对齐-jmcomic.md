@@ -1,4 +1,4 @@
-# 下载实现对齐 jmcomic（v0.2.0）
+# 下载实现对齐 jmcomic（v0.2.1）
 
 对照对象：`astrbot_plugin_jmcomic` 的下载链路
 （`handlers/download.py`、`services/download_runner.py`、`services/download.py`、
@@ -16,10 +16,11 @@ jmcomic 用 `DownloadRunner` 串这条链，manwa 放在 `handlers/download.py:_
 
 ## 二、逐项对照
 
-| 能力 | jmcomic | manwa v0.2.0 | 状态 |
+| 能力 | jmcomic | manwa v0.2.1 | 状态 |
 |---|---|---|---|
 | 参数解析 | `parse_download_args`：未知选项报错、`-latest` 校验正整数 | `DownloadHandler.parse_args` 同规则 | ✅ |
-| 多目标 | `split_targets` 逗号拆分 + 去重 | 逗号拆分 + 小写去重 | ✅ |
+| 多目标 | `split_targets` 逗号拆分 + 去重（共享一个 `-c`） | 逗号拆分 + 去重；`-c` 可逐目标 | ✅ |
+| 逐目标 `-c` / `-latest` | ❌ 只取 `args[1]`，第二个位置参数直接报错，批量共用一个 `expr` | `-c` 绑定紧邻目标组，逗号组共享；去重键 `(target, expr, latest)` | ✅（manwa 领先，v0.2.1） |
 | 目标识别 | 先章节后漫画的探测 + 类型缓存 | 先详情后章节页（`_resolve`） | ✅（顺序相反，因为 manwa 书号详情更快） |
 | 话选择 | `select_chapters` 宽容解析，invalid/notes | 同名函数，同一套语义 | ✅ |
 | 页段 | `5:201-400`、`5:201-`、多页段合并 | 同 | ✅ |
@@ -58,3 +59,11 @@ jmcomic 用 `DownloadRunner` 串这条链，manwa 放在 `handlers/download.py:_
 - 重试次数：jmcomic 最少 8 次（库侧失败模型更复杂），manwa 最少 3 次、默认取配置值，避免弱网时单话卡太久。
 - 页数来源：manwa 没有独立详情接口，页数在拉章节页时顺带写入 `metadata.json.chapter_pages`；jmcomic 有 `page_arr`。
 - 图片解密：manwa 正文图是 AES-128-CBC 的 webp，单图下载落盘前解密；这是站点差异，不是流程差异。
+
+## 五、v0.2.1 增量（逐目标 `-c` 与章节页段）
+
+- `parse_args()` 返回 `[{target, expr, latest}]`：`-c` / `-latest` 只作用于紧邻的目标组，逗号组共享；写在最前面才作为默认值。
+- 去重键从 `target` 改为 `(target, expr, latest)`，同一本书的两个不同页段不会被误去重。
+- **BUG-008**：章节目标（`31530507`）带 `-c 1:201-400` 时，旧实现走 `select_chapters`（合成漫画只有 1 话，话序号不匹配）导致页段丢失、退化成整话。现改为只取冒号后的页段，`-c 121-131` 与 `-c 1:121-131` 等价。
+- 实机：`mw 5203 -c 1 47471 -c 1:1-5` → `MW5203_P001.pdf`（9.0MB）+ `MW47471_P001_p001-005.pdf`（2.1MB），汇总 2/2；`mw 31530507 -c 121-131` → `MW552481_P001_p121-131.pdf`（2.6MB，11 页）。
+- 单测 73 例，`tests/test_download_args.py` 覆盖逗号组共享、逐目标绑定、冲突、缺值、非法选项。
