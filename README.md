@@ -61,6 +61,7 @@ python -m unittest discover -s tests -t . -v
 ```
 
 - 默认会去 `D:\Program Files\AstrBot\backend\app` 找 `astrbot` 包；装在别处就设环境变量 `ASTRBOT_APP=<AstrBot>/backend/app`。
+- 测试会自动切到临时目录跑，不会在仓库里生成 `./data`。
 - 覆盖：HTML 解析（卡片/详情/话/正文图）、AES 解密（对齐/非对齐/错误密钥）、`-c` 话与页段表达式、敏感词替换与拼音还原、帮助文案（`<>`/`[]`、分区、别名）、`MW<id>` 输出格式、发布页域名解析、配置默认值与钳制。
 - 端到端（真站点 + ChatUI）仍按 `docs/测试流程.md` 手工跑。
 

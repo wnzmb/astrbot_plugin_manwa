@@ -7,6 +7,7 @@ AstrBot 的包在 <安装目录>/backend/app/astrbot，插件运行时由后端�
 
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,3 +26,8 @@ def setup_astrbot_path() -> None:
     for candidate in candidates:
         if candidate and Path(candidate, "astrbot").is_dir() and candidate not in sys.path:
             sys.path.insert(0, candidate)
+
+    # astrbot 被 import 时会在当前目录建 ./data（默认配置 + t2i 模板），
+    # 测试没有写盘需求，切到临时目录，避免污染插件仓库。
+    if not os.environ.get("MANWA_TEST_KEEP_CWD"):
+        os.chdir(tempfile.mkdtemp(prefix="manwa-tests-"))
