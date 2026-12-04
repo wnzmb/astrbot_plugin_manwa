@@ -1,0 +1,184 @@
+"""配置解析：把 AstrBot 配置字典变成只读快照，并统一路径。"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+DEFAULT_DOMAIN = "manwarp.cc"
+# 站点历史上换过多次域名；这里只做“连不上时的候选”，不等于都可用。
+BUILTIN_DOMAINS = ["manwarp.cc", "manwarv.cc", "manwart.cc", "manwaro.cc"]
+
+# 书库筛选参数取值（实测生效）
+GENDER_OPTIONS = {
+    "全部": "-1",
+    "一般向": "2",
+    "BL向": "0",
+    "禁漫": "1",
+    "TL向": "3",
+    "GL向": "4",
+}
+AREA_OPTIONS = {
+    "全部": "",
+    "日漫": "3",
+    "国漫": "4",
+    "韩漫": "2",
+    "台漫": "5",
+    "其他": "6",
+    "未分类": "1",
+}
+END_OPTIONS = {"全部": "", "连载中": "2", "完结": "1"}
+SORT_OPTIONS = {"最新": "-1", "最旧": "0", "收藏": "1", "新漫": "2"}
+
+
+def _split(value) -> list[str]:
+    if not value:
+        return []
+    if isinstance(value, (list, tuple, set)):
+        return [str(item).strip() for item in value if str(item).strip()]
+    return [item.strip() for item in str(value).replace("，", ",").split(",") if item.strip()]
+
+
+@dataclass
+class PluginSettings:
+    plugin_dir: Path
+    data_dir: Path
+    download_dir: Path
+    zip_dir: Path
+
+    domain: str = DEFAULT_DOMAIN
+    extra_domains: list[str] = field(default_factory=list)
+    img_host: str = ""
+
+    storage_dir: str = ""
+    request_timeout: int = 20
+    client_retry_times: int = 2
+    download_retry_times: int = 3
+    download_retry_interval: int = 2
+    download_concurrency: int = 4
+
+    per_page: int = 10
+    pdf_page_limit: int = 100
+    zip_group_size: int = 5
+    zip_page_limit: int = 200
+    include_info_page: bool = True
+    send_interval: float = 5.0
+
+    allow_group: bool = True
+    enabled_groups: set[str] = field(default_factory=set)
+    use_proxy: bool = False
+    proxy_url: str = ""
+
+    page_turn_timeout: int = 60
+    page_turn_keyword_enabled: bool = True
+    history_max: int = 200
+
+    subscribe_interval: int = 3600
+    subscription_push_limit: int = 10
+
+    daily_file_limit: int = 0
+    hourly_file_limit: int = 0
+    max_batch_targets: int = 0
+
+    convert_title: bool = True
+    custom_sensitive: str = ""
+    numeric_search_as_album: bool = True
+    jpeg_quality: int = 88
+
+    @property
+    def domains(self) -> list[str]:
+        """配置优先，内置域名兜底，去重保序。"""
+        result: list[str] = []
+        for item in [self.domain, *self.extra_domains, *BUILTIN_DOMAINS]:
+            item = (item or "").strip().strip("/")
+            item = item.replace("https://", "").replace("http://", "")
+            if item and item not in result:
+                result.append(item)
+        return result
+
+    @property
+    def base_url(self) -> str:
+        return f"https://{self.domain}"
+
+    def prepare_directories(self) -> None:
+        for path in (self.data_dir, self.download_dir, self.zip_dir):
+            path.mkdir(parents=True, exist_ok=True)
+
+    def pdf_page_hint(self) -> str:
+        return f"每册最多 {self.pdf_page_limit} 页"
+
+    def zip_page_hint(self) -> str:
+        return f"每册最多 {self.zip_group_size} 话 / {self.zip_page_limit} 页"
+
+    @classmethod
+    def from_config(cls, config, plugin_dir) -> "PluginSettings":
+        config = config or {}
+        plugin_dir = Path(plugin_dir)
+        # data/plugins/<plugin> -> data/plugin_data/<plugin>
+        data_dir = plugin_dir.parent.parent / "plugin_data" / "astrbot_plugin_manwa"
+
+        storage_raw = str(config.get("storage_dir", "") or "").strip()
+        if storage_raw:
+            storage_root = Path(os.path.expanduser(storage_raw))
+            if not storage_root.is_absolute():
+                storage_root = (data_dir / storage_root).resolve()
+        else:
+            storage_root = data_dir
+
+        def as_int(key, default):
+            try:
+                return int(config.get(key, default))
+            except (TypeError, ValueError):
+                return default
+
+        def as_bool(key, default):
+            value = config.get(key, default)
+            if isinstance(value, bool):
+                return value
+            return str(value).lower() in ("1", "true", "yes", "on")
+
+        def as_float(key, default):
+            try:
+                return float(config.get(key, default))
+            except (TypeError, ValueError):
+                return default
+
+        settings = cls(
+            plugin_dir=plugin_dir,
+            data_dir=data_dir,
+            download_dir=storage_root / "downloads",
+            zip_dir=storage_root / "zips",
+            domain=str(config.get("domain", "") or DEFAULT_DOMAIN),
+            extra_domains=_split(config.get("extra_domains", "")),
+            img_host=str(config.get("img_host", "") or ""),
+            storage_dir=storage_raw,
+            request_timeout=max(5, as_int("request_timeout", 20)),
+            client_retry_times=max(1, as_int("client_retry_times", 2)),
+            download_retry_times=max(1, as_int("download_retry_times", 3)),
+            download_retry_interval=max(0, as_int("download_retry_interval", 2)),
+            download_concurrency=max(1, as_int("download_concurrency", 4)),
+            per_page=min(20, max(5, as_int("per_page", 10))),
+            pdf_page_limit=min(500, max(10, as_int("pdf_page_limit", 100))),
+            zip_group_size=max(1, as_int("zip_group_size", 5)),
+            zip_page_limit=min(500, max(0, as_int("zip_page_limit", 200))),
+            include_info_page=as_bool("include_info_page", True),
+            send_interval=max(0.0, as_float("send_interval", 5.0)),
+            allow_group=as_bool("allow_group", True),
+            enabled_groups=set(_split(config.get("enabled_groups", ""))),
+            use_proxy=as_bool("use_proxy", False),
+            proxy_url=str(config.get("proxy_url", "") or ""),
+            page_turn_timeout=max(0, as_int("page_turn_timeout", 60)),
+            page_turn_keyword_enabled=as_bool("page_turn_keyword_enabled", True),
+            history_max=max(0, as_int("history_max", 200)),
+            subscribe_interval=max(0, as_int("subscribe_interval", 3600)),
+            subscription_push_limit=max(1, as_int("subscription_push_limit", 10)),
+            daily_file_limit=max(0, as_int("daily_file_limit", 0)),
+            hourly_file_limit=max(0, as_int("hourly_file_limit", 0)),
+            max_batch_targets=max(0, as_int("max_batch_targets", 0)),
+            convert_title=as_bool("convert_title", True),
+            custom_sensitive=str(config.get("custom_sensitive", "") or ""),
+            numeric_search_as_album=as_bool("numeric_search_as_album", True),
+            jpeg_quality=min(95, max(60, as_int("jpeg_quality", 88))),
+        )
+        return settings

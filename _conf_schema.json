@@ -1,0 +1,197 @@
+{
+  "domain": {
+    "type": "string",
+    "default": "manwarp.cc",
+    "description": "站点域名",
+    "obvious_hint": true,
+    "hint": "默认可用的只有 manwarp.cc；manwarv.cc / manwart.cc / manwaro.cc 实测 TLS 失败。站点换域名后到这里改，保存后重载插件。可先用 /mwdomain 检测。"
+  },
+  "extra_domains": {
+    "type": "string",
+    "default": "",
+    "description": "备用域名",
+    "hint": "英文逗号分隔。会排在 domain 之后按顺序重试，不会覆盖主域名。"
+  },
+  "img_host": {
+    "type": "string",
+    "default": "",
+    "description": "图片域名覆盖",
+    "hint": "留空则用正文里 data-r-src 的原始地址（实测可直连）。只有图片域名失效时才需要填，例如 https://mmwwccffiimmgg15.cc"
+  },
+  "storage_dir": {
+    "type": "string",
+    "default": "",
+    "description": "下载存储目录",
+    "hint": "留空=插件数据目录下 downloads/zips。填相对路径按插件数据目录解析，也可填绝对路径。"
+  },
+  "use_proxy": {
+    "type": "bool",
+    "default": false,
+    "description": "启用代理",
+    "obvious_hint": true,
+    "hint": "开启后访问站点和图片都走下方代理；关闭时显式直连，避免系统代理环境变量干扰。"
+  },
+  "proxy_url": {
+    "type": "string",
+    "default": "",
+    "description": "代理地址",
+    "hint": "例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080；socks 需要 aiohttp-socks 依赖。"
+  },
+  "request_timeout": {
+    "type": "int",
+    "default": 20,
+    "description": "请求超时（秒）",
+    "slider": {"min": 5, "max": 120, "step": 5}
+  },
+  "client_retry_times": {
+    "type": "int",
+    "default": 2,
+    "description": "页面请求重试次数",
+    "hint": "单个域名失败后的尝试次数；域名之间还会按顺序切换。",
+    "slider": {"min": 1, "max": 5, "step": 1}
+  },
+  "download_retry_times": {
+    "type": "int",
+    "default": 3,
+    "description": "图片下载重试次数",
+    "slider": {"min": 1, "max": 6, "step": 1}
+  },
+  "download_retry_interval": {
+    "type": "int",
+    "default": 2,
+    "description": "图片重试间隔（秒）",
+    "slider": {"min": 0, "max": 10, "step": 1}
+  },
+  "download_concurrency": {
+    "type": "int",
+    "default": 4,
+    "description": "图片并发数",
+    "hint": "并发越高越快，但更容易被站点限流；建议 3-5。",
+    "slider": {"min": 1, "max": 12, "step": 1}
+  },
+  "per_page": {
+    "type": "int",
+    "default": 10,
+    "description": "列表每页条数",
+    "slider": {"min": 5, "max": 20, "step": 1}
+  },
+  "pdf_page_limit": {
+    "type": "int",
+    "default": 100,
+    "description": "PDF 每册页数上限",
+    "hint": "超过就自动分册，例如 300 页会拆成 3 个 PDF。",
+    "slider": {"min": 10, "max": 500, "step": 10}
+  },
+  "zip_group_size": {
+    "type": "int",
+    "default": 5,
+    "description": "ZIP 每册合并话数",
+    "slider": {"min": 1, "max": 50, "step": 1}
+  },
+  "zip_page_limit": {
+    "type": "int",
+    "default": 200,
+    "description": "ZIP 每册页数上限",
+    "slider": {"min": 0, "max": 500, "step": 10}
+  },
+  "include_info_page": {
+    "type": "bool",
+    "default": true,
+    "description": "PDF 加信息页",
+    "hint": "每册首页插入标题、作者、话号、页数等信息。"
+  },
+  "send_interval": {
+    "type": "float",
+    "default": 5.0,
+    "description": "文件发送间隔（秒）",
+    "hint": "多册连续发送时每册之间的等待，避免平台限流。",
+    "slider": {"min": 0, "max": 30, "step": 1}
+  },
+  "allow_group": {
+    "type": "bool",
+    "default": true,
+    "description": "允许群聊使用",
+    "hint": "关闭后只在私聊响应。"
+  },
+  "enabled_groups": {
+    "type": "string",
+    "default": "",
+    "description": "群白名单",
+    "hint": "英文逗号分隔群号；留空=所有群都可用（且 allow_group 为开）。填了就只在这些群响应。"
+  },
+  "page_turn_timeout": {
+    "type": "int",
+    "default": 60,
+    "description": "翻页会话有效期（秒）",
+    "hint": "0=关闭翻页会话，只能用完整命令翻页。",
+    "slider": {"min": 0, "max": 600, "step": 10}
+  },
+  "page_turn_keyword_enabled": {
+    "type": "bool",
+    "default": true,
+    "description": "启用「下一页」关键词",
+    "hint": "开启后列表页有效期内直接发「下一页/下页」即可翻页。"
+  },
+  "history_max": {
+    "type": "int",
+    "default": 200,
+    "description": "每人历史保留条数",
+    "slider": {"min": 0, "max": 1000, "step": 50}
+  },
+  "subscribe_interval": {
+    "type": "int",
+    "default": 3600,
+    "description": "订阅检查间隔（秒）",
+    "hint": "0=不启动订阅检查。每次检查逐本请求详情页，本数多时别设太短。",
+    "slider": {"min": 0, "max": 86400, "step": 600}
+  },
+  "subscription_push_limit": {
+    "type": "int",
+    "default": 10,
+    "description": "订阅推送最多列几话",
+    "slider": {"min": 1, "max": 50, "step": 1}
+  },
+  "daily_file_limit": {
+    "type": "int",
+    "default": 0,
+    "description": "每人每日文件数上限",
+    "hint": "0=不限。"
+  },
+  "hourly_file_limit": {
+    "type": "int",
+    "default": 0,
+    "description": "每人每小时文件数上限",
+    "hint": "0=不限。"
+  },
+  "max_batch_targets": {
+    "type": "int",
+    "default": 0,
+    "description": "单次命令最多目标数",
+    "hint": "0=不限；填 3 则 /mw 1,2,3,4 会被拒。"
+  },
+  "convert_title": {
+    "type": "bool",
+    "default": true,
+    "description": "标题繁转简",
+    "hint": "站点标题多为繁体，开启后统一转简体再输出。"
+  },
+  "custom_sensitive": {
+    "type": "string",
+    "default": "",
+    "description": "自定义敏感词",
+    "hint": "格式 原词=替换词，英文逗号分隔，例如 萝莉=**。命中的标题/标签会被替换。"
+  },
+  "numeric_search_as_album": {
+    "type": "bool",
+    "default": true,
+    "description": "纯数字搜索优先当书号",
+    "hint": "开启后 /mws 12345 会先尝试按书号查详情。"
+  },
+  "jpeg_quality": {
+    "type": "int",
+    "default": 88,
+    "description": "转 JPEG 质量",
+    "hint": "站内正文是 webp，打包 PDF 时会转 JPEG。数值越低体积越小。",
+    "slider": {"min": 60, "max": 95, "step": 1}
+  }
+}

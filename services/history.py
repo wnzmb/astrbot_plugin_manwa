@@ -1,0 +1,47 @@
+"""下载历史：按用户存 JSON，保留条数可配。"""
+
+from __future__ import annotations
+
+import json
+import threading
+from pathlib import Path
+
+
+class HistoryService:
+    def __init__(self, settings):
+        self.settings = settings
+        self.path: Path = settings.data_dir / "history.json"
+        self._lock = threading.Lock()
+
+    def _load(self) -> dict:
+        try:
+            if self.path.exists():
+                return json.loads(self.path.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+        return {}
+
+    def _save(self, data: dict) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temp = self.path.with_suffix(".tmp")
+        temp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp.replace(self.path)
+
+    def add(self, user_id, item: dict) -> int:
+        with self._lock:
+            data = self._load()
+            key = str(user_id)
+            data.setdefault(key, []).insert(0, item)
+            if self.settings.history_max > 0:
+                data[key] = data[key][: self.settings.history_max]
+            self._save(data)
+            return len(data[key])
+
+    def list(self, user_id) -> list[dict]:
+        return self._load().get(str(user_id), [])
+
+    def clear(self, user_id) -> None:
+        with self._lock:
+            data = self._load()
+            data.pop(str(user_id), None)
+            self._save(data)
