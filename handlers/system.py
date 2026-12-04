@@ -2,7 +2,7 @@
 
 from astrbot.api.event import AstrMessageEvent
 
-HELP_TEXT = """📖 漫蛙插件命令（v0.1.1）
+HELP_TEXT = """📖 漫蛙插件命令（v0.1.2）
 
 【找漫画】
 /mws <关键词> [页码]     全站搜索（标题/作者/标签）
@@ -31,6 +31,11 @@ HELP_TEXT = """📖 漫蛙插件命令（v0.1.1）
 下载范围：/mw 只支持标 ✅ 的能力，签到/收藏/评论暂不支持。"""
 
 CHANGELOG = """📝 更新日志
+
+v0.1.2
+· 自定义敏感词改成和 jmcomic 一致：多行文本框，每行 `敏感词=拼音`
+· 新增「敏感词过滤」开关；输出的标题/标签会被替换成拼音
+· 用显示的拼音做 /mwt、/mwrand 搜索时会自动还原成原词
 
 v0.1.1
 · 修复 requirements 里 pycryptodome 版本下限写错（写成 10.0.0，实际只有 3.x/4.x），

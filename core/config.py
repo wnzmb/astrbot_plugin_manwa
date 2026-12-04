@@ -32,6 +32,22 @@ END_OPTIONS = {"全部": "", "连载中": "2", "完结": "1"}
 SORT_OPTIONS = {"最新": "-1", "最旧": "0", "收藏": "1", "新漫": "2"}
 
 
+def _parse_sensitive_map(raw) -> dict[str, str]:
+    """每行一条 `敏感词=拼音`（和 jmcomic 相同）；也兼容英文逗号分隔。"""
+    result: dict[str, str] = {}
+    text = str(raw or "").replace("\r\n", "\n").replace("\r", "\n")
+    for line in text.replace(",", "\n").replace("，", "\n").split("\n"):
+        line = line.strip()
+        if not line or "=" not in line:
+            continue
+        word, value = line.split("=", 1)
+        word = word.strip()
+        value = value.strip()
+        if word and value:
+            result[word] = value
+    return result
+
+
 def _split(value) -> list[str]:
     if not value:
         return []
@@ -82,7 +98,9 @@ class PluginSettings:
     max_batch_targets: int = 0
 
     convert_title: bool = True
+    sensitive_filter: bool = True
     custom_sensitive: str = ""
+    custom_sensitive_map: dict = field(default_factory=dict)
     numeric_search_as_album: bool = True
     jpeg_quality: int = 88
 
@@ -177,7 +195,9 @@ class PluginSettings:
             hourly_file_limit=max(0, as_int("hourly_file_limit", 0)),
             max_batch_targets=max(0, as_int("max_batch_targets", 0)),
             convert_title=as_bool("convert_title", True),
+            sensitive_filter=as_bool("sensitive_filter", True),
             custom_sensitive=str(config.get("custom_sensitive", "") or ""),
+            custom_sensitive_map=_parse_sensitive_map(config.get("custom_sensitive", "")),
             numeric_search_as_album=as_bool("numeric_search_as_album", True),
             jpeg_quality=min(95, max(60, as_int("jpeg_quality", 88))),
         )

@@ -1,4 +1,9 @@
-"""文本处理：敏感词替换 + 简繁转换（都可缺依赖，缺了就透传）。"""
+"""文本处理：敏感词替换（词→拼音）+ 简繁转换，依赖缺失时透传。
+
+和 astrbot_plugin_jmcomic 保持同一套约定：
+  配置每行 `敏感词=拼音`，输出时把敏感词换成拼音，降低 QQ 消息违规概率；
+  `restore_tag` 负责把用户照着列表输入的拼音还原成站点可搜索的原词。
+"""
 
 from __future__ import annotations
 
@@ -6,7 +11,10 @@ from __future__ import annotations
 class TextService:
     def __init__(self, settings):
         self.settings = settings
-        self._sensitive = self._parse_sensitive(settings.custom_sensitive)
+        self._map = dict(getattr(settings, "custom_sensitive_map", {}) or {})
+        # 长词优先，避免“性虐待”被“性虐”截断
+        self._pairs = sorted(self._map.items(), key=lambda item: len(item[0]), reverse=True)
+        self._alias: dict[str, str] = {}
         self._zhconv = None
         try:
             import zhconv  # type: ignore
@@ -15,33 +23,26 @@ class TextService:
         except Exception:
             self._zhconv = None
 
-    @staticmethod
-    def _parse_sensitive(raw: str) -> list[tuple[str, str]]:
-        pairs: list[tuple[str, str]] = []
-        for line in (raw or "").splitlines():
-            line = line.strip()
-            if not line or "=" not in line:
-                continue
-            source, target = line.split("=", 1)
-            source = source.strip()
-            target = target.strip()
-            if source and target:
-                pairs.append((source, target))
-        # 长词优先，避免短词先命中把长词拆碎
-        pairs.sort(key=lambda item: len(item[0]), reverse=True)
-        return pairs
-
-    def restore_tag(self, keyword: str) -> str:
-        return keyword or ""
-
     def safe_text(self, text: str, convert: bool = False) -> str:
         if not text:
             return ""
-        for source, target in self._sensitive:
-            text = text.replace(source, target)
+        if self.settings.sensitive_filter:
+            for word, pinyin in self._pairs:
+                if word in text:
+                    text = text.replace(word, pinyin)
+                    self._alias.setdefault(pinyin, word)
         if convert and self._zhconv is not None:
             try:
                 text = self._zhconv.convert(text, "zh-hans")
             except Exception:
                 pass
         return text
+
+    def restore_tag(self, keyword: str) -> str:
+        """用户拿列表里显示的拼音去搜索时，还原成站点原词。"""
+        keyword = (keyword or "").strip()
+        if not keyword or not self.settings.sensitive_filter:
+            return keyword
+        reverse = {value: key for key, value in self._map.items() if value}
+        reverse.update(self._alias)
+        return reverse.get(keyword, keyword)

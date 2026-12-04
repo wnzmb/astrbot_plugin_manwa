@@ -23,7 +23,8 @@
 | `zip_group_size` / `zip_page_limit` | 5 / 200 | ZIP 合并规则 |
 | `daily_file_limit` / `hourly_file_limit` | 0 | 0=不限 |
 | `subscribe_interval` | 3600 | 0=关闭订阅检查 |
-| `custom_sensitive` | 空 | `原词=替换词`，英文逗号分隔 |
+| `sensitive_filter` | 开 | 标题/标签/提示里的敏感词替换成拼音，降低平台违规概率 |
+| `custom_sensitive` | 空 | 多行文本框，每行 `敏感词=拼音`（如 `示例=shili`），和 jmcomic 一致 |
 | `convert_title` | 开 | 标题繁转简 |
 
 ## 命令

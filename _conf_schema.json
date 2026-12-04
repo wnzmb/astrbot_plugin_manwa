@@ -175,11 +175,18 @@
     "description": "标题繁转简",
     "hint": "站点标题多为繁体，开启后统一转简体再输出。"
   },
+  "sensitive_filter": {
+    "type": "bool",
+    "default": true,
+    "description": "敏感词过滤",
+    "hint": "开启后把标题、标签、提示文案里的敏感词替换成拼音，降低 QQ 消息违规概率。"
+  },
   "custom_sensitive": {
-    "type": "string",
-    "default": "",
+    "type": "text",
     "description": "自定义敏感词",
-    "hint": "格式 原词=替换词，英文逗号分隔，例如 萝莉=**。命中的标题/标签会被替换。"
+    "editor_mode": true,
+    "editor_language": "plaintext",
+    "hint": "每行一条，格式：敏感词=拼音，例如 示例=shili。会在内置规则之外追加；不要加引号或逗号。"
   },
   "numeric_search_as_album": {
     "type": "bool",

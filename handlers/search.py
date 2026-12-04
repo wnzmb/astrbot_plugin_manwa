@@ -87,6 +87,7 @@ class SearchHandler:
         if not tag:
             yield self.messaging.plain(event, "标签不能为空")
             return
+        tag = self.messaging.text.restore_tag(tag)
         async for message in self._search(event, tag, page, f"标签：{tag}", "/mwt", True):
             yield message
 
@@ -96,6 +97,7 @@ class SearchHandler:
             return
         args = self._args(event)
         tag = " ".join(args[1:]).strip()
+        tag = self.messaging.text.restore_tag(tag)
 
         import random
 
