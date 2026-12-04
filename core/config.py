@@ -75,6 +75,7 @@ class PluginSettings:
     download_concurrency: int = 4
 
     per_page: int = 10
+    list_page_limit: int = 0
     pdf_page_limit: int = 100
     zip_group_size: int = 5
     zip_page_limit: int = 200
@@ -177,6 +178,7 @@ class PluginSettings:
             download_retry_interval=max(0, as_int("download_retry_interval", 2)),
             download_concurrency=max(1, as_int("download_concurrency", 4)),
             per_page=min(20, max(5, as_int("per_page", 10))),
+            list_page_limit=max(0, min(50, as_int("list_page_limit", 0))),
             pdf_page_limit=min(500, max(10, as_int("pdf_page_limit", 100))),
             zip_group_size=max(1, as_int("zip_group_size", 5)),
             zip_page_limit=min(500, max(0, as_int("zip_page_limit", 200))),

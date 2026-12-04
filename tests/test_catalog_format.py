@@ -14,12 +14,13 @@ from astrbot_plugin_manwa.services.catalog import CatalogService  # noqa: E402
 from astrbot_plugin_manwa.services.text import TextService  # noqa: E402
 
 
-def make_service():
+def make_service(list_page_limit=0):
     settings = SimpleNamespace(
         convert_title=False,
         sensitive_filter=False,
         custom_sensitive_map={},
         per_page=2,
+        list_page_limit=list_page_limit,
     )
     return CatalogService(settings, client=None, text=TextService(settings))
 
@@ -64,6 +65,24 @@ class CatalogFormatTest(unittest.TestCase):
     def test_empty_search_hint(self):
         text = make_service().format_list("搜索：xxx", [], page=1, next_cmd="")
         self.assertIn("没有找到结果", text)
+
+    def test_list_page_limit_truncates(self):
+        comics = [make_comic(), Comic(id="47471", title="魔咒 (完整版)")]
+        text = make_service(list_page_limit=1).format_list(
+            "搜索：魔咒", comics, page=1, next_cmd="/mws 魔咒 2"
+        )
+        self.assertIn("本页 2 条", text)
+        self.assertIn("只显示前 1 条", text)
+        self.assertIn("1. [MW5203]", text)
+        self.assertNotIn("[MW47471]", text)
+
+    def test_list_page_limit_zero_shows_all(self):
+        comics = [make_comic(), Comic(id="47471", title="魔咒 (完整版)")]
+        text = make_service(list_page_limit=0).format_list(
+            "搜索：魔咒", comics, page=1, next_cmd=""
+        )
+        self.assertIn("[MW47471]", text)
+        self.assertNotIn("只显示前", text)
 
 
 if __name__ == "__main__":

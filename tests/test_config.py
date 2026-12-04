@@ -37,6 +37,11 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.pdf_page_limit, 10)
         self.assertEqual(settings.zip_page_limit, 500)
 
+    def test_list_page_limit_clamps(self):
+        self.assertEqual(make_settings().list_page_limit, 0)
+        self.assertEqual(make_settings({"list_page_limit": 99}).list_page_limit, 50)
+        self.assertEqual(make_settings({"list_page_limit": -3}).list_page_limit, 0)
+
     def test_custom_sensitive_map(self):
         settings = make_settings({"custom_sensitive": "巨乳=juru\n重口=zhongkou\n坏行=bad=extra"})
         self.assertEqual(settings.custom_sensitive_map["巨乳"], "juru")

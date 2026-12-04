@@ -20,6 +20,8 @@
 | `storage_dir` | 空 | 留空=插件数据目录；可填绝对路径 |
 | `use_proxy` / `proxy_url` | 关 | 支持 http / socks5（socks 需 `aiohttp-socks`） |
 | `pdf_page_limit` | 100 | 超过自动分册 |
+| `per_page` | 10 | 话列表/下载历史每页条数（5–20） |
+| `list_page_limit` | 0 | 搜索结果每条消息最多显示几条；0=不截断（站点一页给多少显示多少），上限 50 |
 | `zip_group_size` / `zip_page_limit` | 5 / 200 | ZIP 合并规则 |
 | `daily_file_limit` / `hourly_file_limit` | 0 | 0=不限 |
 | `subscribe_interval` | 3600 | 0=关闭订阅检查 |

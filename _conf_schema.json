@@ -75,6 +75,13 @@
     "description": "列表每页条数",
     "slider": {"min": 5, "max": 20, "step": 1}
   },
+  "list_page_limit": {
+    "type": "int",
+    "default": 0,
+    "description": "搜索结果每条消息最多显示几条",
+    "hint": "0 = 不截断，站点一页给多少显示多少（通常 20-30 条）；填 5-50 只显示前 N 条。",
+    "slider": {"min": 0, "max": 50, "step": 5}
+  },
   "pdf_page_limit": {
     "type": "int",
     "default": 100,

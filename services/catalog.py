@@ -51,8 +51,12 @@ class CatalogService:
         lines.append(f"第 {page} 页 · 本页 {len(comics)} 条")
         if note:
             lines.append(note)
+        limit = int(getattr(self.settings, "list_page_limit", 0) or 0)
+        shown = comics[:limit] if limit > 0 else comics
+        if limit > 0 and len(comics) > limit:
+            lines.append(f"只显示前 {limit} 条（list_page_limit），其余可到站点看或用 /mwv <漫画ID>")
         lines.append("")
-        for index, comic in enumerate(comics, start=1):
+        for index, comic in enumerate(shown, start=1):
             line = f"{index}. [MW{comic.id}] {self.text.safe_text(comic.title, self.settings.convert_title)}"
             lines.append(line)
         lines.append("")
