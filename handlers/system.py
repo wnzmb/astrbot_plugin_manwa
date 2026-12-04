@@ -19,7 +19,7 @@ def build_help(settings) -> str:
         "  /mwt <标签> [页码]                按标签浏览\n"
         "  /mwcat [标签] [页码] [选项]        分类浏览\n"
         "    选项：-gender <受众> -area <地区> -end <状态> -sort <排序>\n"
-        "    （写 --gender 这种两级横线也可以）\n"
+        "    （前缀一个或两个连字符都认）\n"
         "  /mwrand [标签]                    随机抽一本\n"
         "━━━━━━━━━━━━━━━\n"
         "📖 详情：\n"

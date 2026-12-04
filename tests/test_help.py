@@ -31,9 +31,9 @@ class HelpTest(unittest.TestCase):
         self.assertIn("/mws <关键词> [页码]", text)
         self.assertIn("/mwv <漫画ID>", text)
         self.assertIn("/mwhis [页码|clear]", text)
-        # 单横线不会被 Markdown 渲染成 –，同时提示两级横线也可用
+        # 单横线不会被 Markdown 渲染成 –，并说明两级横线也认
         self.assertIn("-gender <受众>", text)
-        self.assertIn("--gender 这种两级横线也可以", text)
+        self.assertIn("前缀一个或两个连字符都认", text)
 
     def test_sections_and_alias(self):
         text = build_help(settings())

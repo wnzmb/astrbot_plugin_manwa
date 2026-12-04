@@ -39,6 +39,18 @@ def parse_category_args(args: list[str]) -> tuple[str, int, dict]:
     return " ".join(tag_parts).strip(), page, flags
 
 
+def build_next_cmd(tag: str, page: int, flags: dict) -> str:
+    """下一页命令；选项用单横线，避免聊天端把 -- 渲染成 –。"""
+    parts = ["/mwcat"]
+    if tag:
+        parts.append(tag)
+    parts.append(str(page + 1))
+    for key in ("gender", "area", "end", "sort"):
+        if key in flags:
+            parts.extend([f"-{key}", flags[key]])
+    return " ".join(parts)
+
+
 class LibraryHandler:
     def __init__(self, settings, access, catalog, client, messaging, pagination, history):
         self.settings = settings
@@ -60,7 +72,7 @@ class LibraryHandler:
             yield self.messaging.plain(
                 event,
                 "用法：/mwcat [标签] [页码] [-gender 一般向] [-area 韩漫] [-end 完结] [-sort 收藏]\n"
-                "（参数也可以写两级横线：--gender/--area/--end/--sort）\n\n"
+                "（前缀一个或两个连字符都认）\n\n"
                 f"标签（实测有内容）：\n{TAG_HINT}\n\n"
                 f"受众：{'、'.join(GENDER_OPTIONS)}\n"
                 f"地区：{'、'.join(AREA_OPTIONS)}\n"
@@ -111,14 +123,7 @@ class LibraryHandler:
 
         next_cmd = ""
         if comics:
-            parts = ["/mwcat"]
-            if tag:
-                parts.append(tag)
-            parts.append(str(page + 1))
-            for key in ("gender", "area", "end", "sort"):
-                if key in flags:
-                    parts.extend([f"--{key}", flags[key]])
-            next_cmd = " ".join(parts)
+            next_cmd = build_next_cmd(tag, page, flags)
 
         text = self.catalog.format_list(title, comics, page, next_cmd)
         self.pagination.remember(event, next_cmd, page, bool(next_cmd))
