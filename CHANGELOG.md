@@ -1,5 +1,15 @@
 # 更新日志
 
+## v0.3.13（2026-12-04）
+
+- `mwnext` 对齐 `jmnext` 的翻页状态机：
+  - 无会话/超时提示改为明确列出 `/mwlist`、`/mwhis`、`/mwcat`、`/mwrank` 等可用命令。
+  - 先清空旧会话再执行下一页 handler，连续 `/mwnext` 不会重复翻同一页。
+  - 最后一页判断提前到 `at_last_page`，不再依赖 `next_command` 是否为空。
+  - 路由不存在、`next_command` 为空白时静默返回。
+  - 纯文本“下一页/下页”无权限时静默，和 jm 一致。
+- 单测 137 → 144 例（新增 `mwnext` 无会话、末页、清会话时机、未知路由、空白命令、关键词权限）。
+
 ## v0.3.12（2026-12-04）
 
 - `_conf_schema.json` 与 `astrbot_plugin_jmcomic` 对齐：

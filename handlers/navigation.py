@@ -6,11 +6,30 @@ from ..services.pagination import PageEventProxy
 
 
 class NavigationHandler:
+    NO_SESSION_TEXT = (
+        "当前没有可翻页的列表，或已超时。请先使用 /mwlist、/mwhis、"
+        "/mwcat、/mwrank 或搜索命令。"
+    )
+
     def __init__(self, access, pagination, messaging, routes: dict):
         self.access = access
         self.pagination = pagination
         self.messaging = messaging
         self.routes = routes
+
+    async def follow(self, event, session):
+        next_command = str(session.get("next_command", "") or "")
+        parts = next_command.strip().split()
+        if not parts:
+            return
+        command = parts[0].lstrip("/").lower()
+        handler_name = self.pagination.handler_name(command)
+        handler = self.routes.get(handler_name) if handler_name else None
+        if handler is None:
+            return
+        proxy = PageEventProxy(event, next_command)
+        async for message in handler(proxy):
+            yield message
 
     async def next(self, event: AstrMessageEvent):
         if not self.access.check_permission(event):
@@ -18,28 +37,33 @@ class NavigationHandler:
             return
 
         session = self.pagination.get(event)
-        if not session or not session.get("next_command"):
-            if session and session.get("at_last_page"):
-                yield self.messaging.plain(event, "已经是最后一页了")
-            else:
-                yield self.messaging.plain(event, "没有可以翻页的列表了（或会话已超时）")
+        if session is None:
+            yield self.messaging.plain(event, self.NO_SESSION_TEXT)
+            return
+        if session.get("at_last_page"):
             self.pagination.clear(event)
+            yield self.messaging.plain(event, "已经是最后一页了")
             return
 
-        command = session["next_command"]
-        handler_name = self.pagination.handler_name(command.split()[0].lstrip("/"))
-        handler = self.routes.get(handler_name or "")
-        if handler is None:
-            yield self.messaging.plain(event, "⚠️ 这一页已经翻不了，请重新发命令")
-            return
-
-        proxy = PageEventProxy(event, command)
-        async for message in handler(proxy):
+        # 和 jmnext 一样先清会话：下一页请求期间再发 /mwnext 不会重复翻同一页。
+        self.pagination.clear(event)
+        async for message in self.follow(event, session):
             yield message
 
     async def next_keyword(self, event: AstrMessageEvent):
-        session = self.pagination.get(event)
-        if not session or not session.get("next_command"):
+        """有效期内发送“下一页/下页”自动翻页；无会话/无权限时静默。"""
+        if not self.access.check_permission(event):
             return
-        async for message in self.next(event):
+
+        session = self.pagination.get(event)
+        if session is None:
+            return
+        if session.get("at_last_page"):
+            self.pagination.clear(event)
+            yield self.messaging.plain(event, "已经是最后一页了")
+            return
+
+        self.pagination.clear(event)
+        async for message in self.follow(event, session):
             yield message
+

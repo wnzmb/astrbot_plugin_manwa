@@ -73,6 +73,10 @@ def build_help(settings) -> str:
 
 CHANGELOG = """📝 更新日志
 
+v0.3.13
+· mwnext 对齐 jmnext：无会话文案、先清会话再翻页、末页判断、未知路由静默
+· 纯文本“下一页/下页”无权限时静默
+
 v0.3.12
 · 配置 schema 与 jm 对齐：共同项默认值/滑杆一致，domain 支持多域名
 · 移除 img_host / extra_domains / download_concurrency，新增 photo_threads / image_threads

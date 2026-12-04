@@ -38,6 +38,7 @@ class PageSessionService:
 
     def remember(self, event, next_command, page: int, has_next: bool, total_pages=None):
         # 最后一页也要保留会话，便于 /mwnext 区分“没有列表”和“已经是最后一页”。
+        next_command = str(next_command or "").strip()
         if self.settings.page_turn_timeout <= 0 or (has_next and not next_command):
             return
         self.state.page_sessions[self.key(event)] = {
@@ -63,4 +64,5 @@ class PageSessionService:
 
     @staticmethod
     def handler_name(command: str):
+        command = str(command or "").strip().lstrip("/").lower()
         return PageSessionService.ROUTES.get(command)
