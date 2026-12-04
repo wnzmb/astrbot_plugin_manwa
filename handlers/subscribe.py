@@ -2,6 +2,8 @@
 
 from astrbot.api.event import AstrMessageEvent
 
+from ..services.subscriptions import SubscriptionError, SubscriptionService
+
 
 class SubscribeHandler:
     def __init__(self, access, subscriptions, messaging):
@@ -23,14 +25,14 @@ class SubscribeHandler:
         action = args[0].lower()
         del_words = ("del", "remove", "rm", "取消")
         if action in del_words:
-            if len(args) < 2:
+            if len(args) != 2:
                 yield self.messaging.plain(event, "用法：/mwsub del <书号>")
                 return
             yield self.messaging.plain(
                 event, await self.subscriptions.remove(umo, args[1])
             )
             return
-        if len(args) >= 2 and any(token.lower() in del_words for token in args[1:]):
+        if len(args) == 2 and args[1].lower() in del_words:
             # 容忍 /mwsub <书号> del 这种词序
             yield self.messaging.plain(
                 event, await self.subscriptions.remove(umo, args[0])
@@ -39,8 +41,23 @@ class SubscribeHandler:
         if action in ("list", "ls", "列表"):
             yield self.messaging.plain(event, self.subscriptions.list_text(umo))
             return
+        if len(args) != 1:
+            yield self.messaging.plain(
+                event,
+                "用法：\n"
+                "  /mwsub <书号>        订阅更新\n"
+                "  /mwsub list          查看当前会话订阅\n"
+                "  /mwsub del <书号>    取消订阅",
+            )
+            return
+        prefix, book_id = SubscriptionService.normalize_target(args[0])
+        if prefix != "p" and book_id:
+            yield self.messaging.plain(event, f"🔔 正在读取 MW{book_id} 的话信息...")
         try:
             text = await self.subscriptions.add(umo, args[0])
+        except SubscriptionError as exc:
+            yield self.messaging.plain(event, str(exc))
+            return
         except Exception as exc:
             yield self.messaging.plain(event, f"⚠️ 订阅失败：{exc}")
             return

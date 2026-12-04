@@ -73,6 +73,12 @@ def build_help(settings) -> str:
 
 CHANGELOG = """📝 更新日志
 
+v0.3.15
+· mwsub 对齐 jmsub：ID 规范化、章节 ID 拦截、空话列表拒绝、删除规范化
+· 重复订阅提示“已更新订阅基线”；订阅间隔为 0 时明确不推送
+· 订阅推送改为 jm 格式，增加检查锁、请求间隔与失败退避
+· subscriptions.json 非 dict 时按空订阅处理
+
 v0.3.14
 · mwhis 普通历史版式对齐 jmhis：📜 标题、编号单条、标题截 30 字、只显示大小/时间
 · 删除 history_all_enabled；管理员 -all 与 jm 一样直接按管理员身份读取
