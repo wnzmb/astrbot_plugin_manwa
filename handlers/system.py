@@ -2,7 +2,7 @@
 
 from astrbot.api.event import AstrMessageEvent
 
-HELP_TEXT = """📖 漫蛙插件命令（v0.1.0）
+HELP_TEXT = """📖 漫蛙插件命令（v0.1.1）
 
 【找漫画】
 /mws <关键词> [页码]     全站搜索（标题/作者/标签）
@@ -31,6 +31,11 @@ HELP_TEXT = """📖 漫蛙插件命令（v0.1.0）
 下载范围：/mw 只支持标 ✅ 的能力，签到/收藏/评论暂不支持。"""
 
 CHANGELOG = """📝 更新日志
+
+v0.1.1
+· 修复 requirements 里 pycryptodome 版本下限写错（写成 10.0.0，实际只有 3.x/4.x），
+  这个错误会让 AstrBot 安装依赖直接失败
+· 移除未使用的 reportlab / PySocks / PyYAML，新增 aiohttp-socks，依赖更少更稳
 
 v0.1.0
 · 新建插件：搜索 / 标签 / 分类 / 详情 / 话列表

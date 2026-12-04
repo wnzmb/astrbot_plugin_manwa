@@ -73,7 +73,7 @@ data/plugin_data/astrbot_plugin_manwa/
 | [venera-configs](https://github.com/venera-app/venera-configs) / [wnzmb/venera-configs-wujiajun](https://github.com/wnzmb/venera-configs-wujiajun) | `manwaba.js`（mwuu JSON API 版）与 `manwa.js`（SSR 版）两份源配置，前期摸站点结构和字段的主要依据；实验产物 `manwa.v2.js` 就是这条线 |
 | [AstrBot](https://github.com/AstrBotDevs/AstrBot) | 插件框架本身：`Star` / `register` / `filter` / `MessageChain` / `AstrBotConfig` |
 
-依赖库：`aiohttp`、`img2pdf`、`reportlab`、`Pillow`、`pycryptodome`、`zhconv`、`pypinyin`、`PySocks`。
+依赖库：`aiohttp`、`img2pdf`、`Pillow`、`pycryptodome`、`zhconv`、`pypinyin`、`aiohttp-socks`。
 
 ## 已知限制
 
