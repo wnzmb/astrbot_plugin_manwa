@@ -59,6 +59,6 @@ class SubscribeHandler:
             yield self.messaging.plain(event, str(exc))
             return
         except Exception as exc:
-            yield self.messaging.plain(event, f"⚠️ 订阅失败：{exc}")
+            yield self.messaging.plain(event, self.subscriptions.error_text(exc))
             return
         yield self.messaging.plain(event, text)

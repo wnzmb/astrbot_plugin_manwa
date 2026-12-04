@@ -156,7 +156,10 @@ class SubscriptionServiceTest(unittest.TestCase):
         self.path.write_text(json.dumps([]), encoding="utf-8")
         service = self.service(FakeCatalog())
 
-        self.assertEqual(service.list_text("u"), "当前会话还没有订阅。用法：/mwsub <书号>")
+        self.assertEqual(
+            service.list_text("u"),
+            "当前会话还没有订阅。\n用法：/mwsub <书号> 订阅更新",
+        )
 
     def test_check_failure_sets_backoff_and_skips_next_round(self):
         self.path.write_text(
@@ -234,7 +237,13 @@ class FakeSubscriptions:
     def list_text(_umo):
         return "list"
 
+    @staticmethod
+    def error_text(exc):
+        return f"友好错误：{exc}"
+
     async def add(self, umo, raw):
+        if raw == "999":
+            raise RuntimeError("测试异常")
         self.added.append((umo, raw))
         return "added"
 
@@ -285,6 +294,16 @@ class SubscribeHandlerTest(unittest.TestCase):
 
         self.assertEqual(messages, ["removed"])
         self.assertEqual(subs.removed, [("test:FriendMessage:1", "123")])
+
+    def test_add_exception_uses_friendly_formatter(self):
+        subs = FakeSubscriptions()
+        handler = SubscribeHandler(FakeAccess(), subs, FakeMessaging())
+
+        messages = self.run_handler(handler, "/mwsub 999")
+
+        self.assertEqual(len(messages), 2)
+        self.assertIn("正在读取", messages[0])
+        self.assertIn("友好错误", messages[1])
 
 
 if __name__ == "__main__":

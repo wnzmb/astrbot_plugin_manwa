@@ -170,7 +170,7 @@ class SubscriptionService:
     def list_text(self, umo: str) -> str:
         books = self._load().get(umo, {})
         if not isinstance(books, dict) or not books:
-            return "当前会话还没有订阅。用法：/mwsub <书号>"
+            return "当前会话还没有订阅。\n用法：/mwsub <书号> 订阅更新"
         lines = [f"🔔 当前会话订阅（{len(books)}）："]
         for book_id, info in books.items():
             info = info if isinstance(info, dict) else {}
@@ -182,6 +182,10 @@ class SubscriptionService:
         lines.append("")
         lines.append("💡 /mwsub <书号> 更新基线，/mwsub del <书号> 取消")
         return "\n".join(lines)
+
+    def error_text(self, exc: Exception) -> str:
+        """把订阅过程中的异常转成和 jm 同级的提示。"""
+        return self.catalog.list_error(exc, "订阅")
 
     # ---------------- 后台检查 ----------------
     async def loop(self) -> None:
