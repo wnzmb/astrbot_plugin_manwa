@@ -1,5 +1,7 @@
 """搜索、标签搜索、随机抽漫。"""
 
+import re
+
 from astrbot.api.event import AstrMessageEvent
 
 
@@ -14,20 +16,41 @@ class SearchHandler:
     def _args(self, event) -> list[str]:
         return (event.message_str or "").split()
 
+    @staticmethod
+    def _keyword_page(parts: list[str]) -> tuple[str, int]:
+        """解析关键词和末尾页码；页码必须是大于 0 的整数。"""
+        page = 1
+        if len(parts) > 1 and re.fullmatch(r"[+-]?\d+", parts[-1]):
+            page = int(parts[-1])
+            if page < 1:
+                raise ValueError("页码必须是大于 0 的整数")
+            parts = parts[:-1]
+        return " ".join(parts).strip(), page
+
     async def _search(self, event, keyword: str, page: int, title: str, next_prefix: str, tag_mode: bool):
+        # 新搜索先清掉上一轮翻页会话，避免旧关键词被 /mwnext 带出来。
+        self.pagination.clear(event)
         try:
             if tag_mode:
-                comics = await self.catalog.browse(tag=keyword, page=page)
+                comics, has_next = await self.catalog.browse_page(tag=keyword, page=page)
             else:
-                comics = await self.catalog.search(keyword, page)
+                comics, has_next = await self.catalog.search_page(keyword, page)
         except Exception as exc:
-            yield self.messaging.plain(event, self.catalog.friendly_error(exc, title))
+            self.pagination.clear(event)
+            yield self.messaging.plain(event, self.catalog.search_error(exc))
             return
 
-        next_cmd = f"{next_prefix} {keyword} {page + 1}" if comics else ""
+        # 站点搜索结果通常是敏感词；命令里不重复写原词，避免命令本身触发违规。
+        display_keyword = self.messaging.output_text(event, keyword)
+        next_keyword = keyword if display_keyword == keyword else "<关键词>"
+        visible_next_cmd = (
+            f"{next_prefix} {next_keyword} {page + 1}" if has_next else ""
+        )
+        internal_next_cmd = f"{next_prefix} {keyword} {page + 1}" if has_next else ""
         note = "" if tag_mode else "（标题/作者/标签都会命中，未限定字段）"
-        text = self.catalog.format_list(title, comics, page, next_cmd, note)
-        self.pagination.remember(event, next_cmd, page, bool(next_cmd))
+        text = self.catalog.format_list(title, comics, page, visible_next_cmd, note)
+        if comics or page > 1:
+            self.pagination.remember(event, internal_next_cmd, page, has_next)
         yield self.messaging.plain(event, text)
 
     async def site(self, event: AstrMessageEvent):
@@ -43,12 +66,11 @@ class SearchHandler:
                 "      /mws 魔咒 2",
             )
             return
-        page = 1
-        keyword_parts = args[1:]
-        if keyword_parts[-1].isdigit() and len(keyword_parts) > 1:
-            page = max(1, int(keyword_parts[-1]))
-            keyword_parts = keyword_parts[:-1]
-        keyword = " ".join(keyword_parts).strip()
+        try:
+            keyword, page = self._keyword_page(args[1:])
+        except ValueError as exc:
+            yield self.messaging.plain(event, f"⚠️ {exc}\n用法：/mws <关键词> [页码]")
+            return
         if not keyword:
             yield self.messaging.plain(event, "关键词不能为空")
             return
@@ -61,6 +83,10 @@ class SearchHandler:
             if comic is not None:
                 yield self.messaging.plain(event, self.catalog.format_detail(comic))
                 return
+        yield self.messaging.plain(
+            event,
+            f"🔍 全站搜索{self.messaging.output_text(event, keyword)}（第{page}页）...",
+        )
         async for message in self._search(event, keyword, page, f"搜索：{keyword}", "/mws", False):
             yield message
 
@@ -78,12 +104,11 @@ class SearchHandler:
                 "可用标签见 /mwcat",
             )
             return
-        page = 1
-        parts = args[1:]
-        if parts[-1].isdigit() and len(parts) > 1:
-            page = max(1, int(parts[-1]))
-            parts = parts[:-1]
-        tag = " ".join(parts).strip()
+        try:
+            tag, page = self._keyword_page(args[1:])
+        except ValueError as exc:
+            yield self.messaging.plain(event, f"⚠️ {exc}\n用法：/mwt <标签> [页码]")
+            return
         if not tag:
             yield self.messaging.plain(event, "标签不能为空")
             return

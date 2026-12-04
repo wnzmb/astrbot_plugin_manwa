@@ -105,6 +105,7 @@ class ManwaPlugin(Star):
                 "mw_search": self.search_handler.site,
                 "mw_search_tag": self.search_handler.tag,
                 "mw_category": self.library.category,
+                "mw_ranking": self.library.ranking,
                 "mw_chapter_list": self.album.chapter_list,
                 "mw_history": self.library.history,
             },

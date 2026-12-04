@@ -24,12 +24,41 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.zip_group_size, 5)
         self.assertEqual(settings.zip_page_limit, 200)
         self.assertEqual(settings.domains[0], "manwarp.cc")
+        self.assertEqual(settings.request_timeout, 15)
+        self.assertEqual(settings.client_retry_times, 5)
+        self.assertEqual(settings.download_retry_interval, 3.0)
+        self.assertEqual(settings.photo_threads, 2)
+        self.assertEqual(settings.image_threads, 5)
         self.assertTrue(settings.sensitive_filter)
+        self.assertTrue(settings.send_cover)
+        self.assertTrue(settings.convert_tags)
+        self.assertTrue(settings.convert_author)
+        self.assertTrue(settings.history_all_enabled)
 
-    def test_domains_dedupe_and_extra(self):
-        settings = make_settings({"domain": "https://manwaup.cc/", "extra_domains": "manwaun.cc"})
+    def test_detail_convert_and_cover_switches(self):
+        settings = make_settings(
+            {"send_cover": False, "convert_tags": False, "convert_author": False}
+        )
+        self.assertFalse(settings.send_cover)
+        self.assertFalse(settings.convert_tags)
+        self.assertFalse(settings.convert_author)
+        self.assertFalse(make_settings({"history_all_enabled": False}).history_all_enabled)
+
+    def test_domains_support_comma_separated_and_dedupe(self):
+        settings = make_settings({"domain": "https://manwaup.cc/, manwaun.cc,manwaup.cc"})
         self.assertEqual(settings.domains[:2], ["manwaup.cc", "manwaun.cc"])
         self.assertEqual(len(settings.domains), len(set(settings.domains)))
+
+    def test_legacy_extra_domains_still_work(self):
+        settings = make_settings({"domain": "manwaup.cc", "extra_domains": "manwaun.cc"})
+        self.assertEqual(settings.domains[:2], ["manwaup.cc", "manwaun.cc"])
+
+    def test_image_threads_and_legacy_concurrency(self):
+        self.assertEqual(make_settings({"image_threads": 8}).image_threads, 8)
+        self.assertEqual(make_settings({"image_threads": 99}).image_threads, 32)
+        self.assertEqual(
+            make_settings({"download_concurrency": 7}).image_threads, 7
+        )
 
     def test_builtin_domains_have_no_dead_hosts(self):
         settings = make_settings()
@@ -46,13 +75,40 @@ class ConfigTest(unittest.TestCase):
     def test_numeric_clamps(self):
         settings = make_settings({"per_page": 100, "pdf_page_limit": 1, "zip_page_limit": 9999})
         self.assertEqual(settings.per_page, 20)
-        self.assertEqual(settings.pdf_page_limit, 10)
+        self.assertEqual(settings.pdf_page_limit, 1)
         self.assertEqual(settings.zip_page_limit, 500)
+        self.assertEqual(make_settings({"pdf_page_limit": 0}).pdf_page_limit, 1)
 
     def test_list_page_limit_clamps(self):
         self.assertEqual(make_settings().list_page_limit, 0)
         self.assertEqual(make_settings({"list_page_limit": 99}).list_page_limit, 50)
         self.assertEqual(make_settings({"list_page_limit": -3}).list_page_limit, 0)
+
+    def test_common_limits_match_schema(self):
+        settings = make_settings({
+            "request_timeout": 999,
+            "client_retry_times": 999,
+            "download_retry_times": 999,
+            "download_retry_interval": 99,
+            "photo_threads": 99,
+            "page_prefetch_pages": 99,
+            "history_max": 99999,
+            "subscription_push_limit": 99,
+            "daily_file_limit": 999,
+            "hourly_file_limit": 999,
+            "max_batch_targets": 99,
+        })
+        self.assertEqual(settings.request_timeout, 60)
+        self.assertEqual(settings.client_retry_times, 10)
+        self.assertEqual(settings.download_retry_times, 10)
+        self.assertEqual(settings.download_retry_interval, 30.0)
+        self.assertEqual(settings.photo_threads, 16)
+        self.assertEqual(settings.page_prefetch_pages, 5)
+        self.assertEqual(settings.history_max, 10000)
+        self.assertEqual(settings.subscription_push_limit, 30)
+        self.assertEqual(settings.daily_file_limit, 500)
+        self.assertEqual(settings.hourly_file_limit, 200)
+        self.assertEqual(settings.max_batch_targets, 50)
 
     def test_custom_sensitive_map(self):
         settings = make_settings({"custom_sensitive": "巨乳=juru\n重口=zhongkou\n坏行=bad=extra"})

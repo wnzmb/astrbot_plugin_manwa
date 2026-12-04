@@ -59,13 +59,20 @@ class DownloadService:
 
     # ---------------- 参数 ----------------
     def _attempts(self) -> int:
-        return max(3, int(getattr(self.settings, "download_retry_times", 3) or 3))
+        return max(1, int(getattr(self.settings, "download_retry_times", 3) or 1))
 
     def _interval(self) -> float:
         return max(
             0.0,
-            float(getattr(self.settings, "download_retry_interval", 2) or 0),
+            float(getattr(self.settings, "download_retry_interval", 3.0) or 0.0),
         )
+
+    def _image_threads(self) -> int:
+        value = getattr(self.settings, "image_threads", None)
+        if value is None:
+            # 兼容旧配置：schema 已把 download_concurrency 换成 image_threads。
+            value = getattr(self.settings, "download_concurrency", 5)
+        return max(1, int(value or 5))
 
     # ---------------- 单话 ----------------
     async def ensure_chapter(self, comic, chapter: Chapter, max_page: int | None = None,
@@ -103,7 +110,7 @@ class DownloadService:
             failed_positions = []
             done = 0
 
-            semaphore = asyncio.Semaphore(max(1, int(self.settings.download_concurrency)))
+            semaphore = asyncio.Semaphore(self._image_threads())
 
             async def worker(position: int, url: str):
                 nonlocal done

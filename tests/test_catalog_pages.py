@@ -121,7 +121,7 @@ class ChapterPagesTest(unittest.TestCase):
         self.assertIn("前 10 话", text)
         self.assertIn("第10话 [MW3010]", text)
         self.assertNotIn("[MW3011]", text)
-        self.assertIn("共 12 话（全部：/mwlist 5203）", text)
+        self.assertIn("共12话，仅显示前10话（查看全部：/mwlist 5203）", text)
 
 
 class RankTest(unittest.TestCase):

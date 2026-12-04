@@ -22,6 +22,7 @@ class PageSessionService:
         "mws": "mw_search",
         "mwt": "mw_search_tag",
         "mwcat": "mw_category",
+        "mwrank": "mw_ranking",
         "mwlist": "mw_chapter_list",
         "mwhis": "mw_history",
     }
@@ -35,12 +36,14 @@ class PageSessionService:
         umo = getattr(event, "unified_msg_origin", "") or ""
         return (str(umo), str(event.get_sender_id()))
 
-    def remember(self, event, next_command, page: int, has_next: bool):
-        if self.settings.page_turn_timeout <= 0 or not next_command:
+    def remember(self, event, next_command, page: int, has_next: bool, total_pages=None):
+        # 最后一页也要保留会话，便于 /mwnext 区分“没有列表”和“已经是最后一页”。
+        if self.settings.page_turn_timeout <= 0 or (has_next and not next_command):
             return
         self.state.page_sessions[self.key(event)] = {
             "next_command": next_command if has_next else "",
             "page": page,
+            "total_pages": total_pages,
             "at_last_page": not has_next,
             "expires_at": time.monotonic() + self.settings.page_turn_timeout,
         }

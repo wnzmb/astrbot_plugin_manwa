@@ -13,6 +13,7 @@ import time
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent
 
+from ..core.client import ManwaError, normalize_id
 from ..core.models import Chapter, Comic
 from ..services.selection import (
     expand_page_units,
@@ -24,6 +25,12 @@ from ..services.selection import (
     select_chapters,
 )
 from .system import build_help
+
+
+def canonical_target(raw) -> str:
+    """目标在提示/去重里的规范形式：优先数字 ID，取不到时保留原文。"""
+    text = str(raw or "").strip()
+    return normalize_id(text) or text
 
 
 class DownloadHandler:
@@ -127,6 +134,28 @@ class DownloadHandler:
                 item["latest"] = default_latest
         return items
 
+    @staticmethod
+    def target_label(index: int, total: int, raw: str) -> str:
+        """单目标提示前缀：使用规范化 ID，避免 MWMW123 / MWabc123。"""
+        return f"[{index}/{total}] MW{canonical_target(raw)}"
+
+    @staticmethod
+    def dedupe_items(items: list[dict]) -> list[dict]:
+        """按规范化 ID + 选择表达式去重，避免 MW123 / 123 重复下载。"""
+        deduped: list[dict] = []
+        seen: set[tuple[str, str, int]] = set()
+        for item in items:
+            key = (
+                canonical_target(item["target"]).lower(),
+                item["expr"],
+                int(item["latest"] or 0),
+            )
+            if key in seen:
+                continue
+            seen.add(key)
+            deduped.append(item)
+        return deduped
+
     # ---------------- 入口 ----------------
     async def download(self, event: AstrMessageEvent):
         async for message in self._run(event, "pdf"):
@@ -155,15 +184,7 @@ class DownloadHandler:
             yield self.messaging.plain(event, "❌ 未解析到有效 ID")
             return
 
-        deduped: list[dict] = []
-        seen: set[tuple[str, str, int]] = set()
-        for item in items:
-            key = (item["target"].lower(), item["expr"], item["latest"])
-            if key in seen:
-                continue
-            seen.add(key)
-            deduped.append(item)
-        items = deduped
+        items = self.dedupe_items(items)
         targets = [item["target"] for item in items]
 
         max_targets = max(0, int(getattr(self.settings, "max_batch_targets", 0) or 0))
@@ -203,14 +224,14 @@ class DownloadHandler:
                 if quota_stopped:
                     break
                 raw = item["target"]
-                label = f"[{target_index + 1}/{len(items)}] MW{raw}"
+                label = self.target_label(target_index + 1, len(items), raw)
                 result = {
                     "sent": 0,
                     "failed": 0,
                     "files": 0,
                     "bytes": 0,
                     "title": "",
-                    "id": raw,
+                    "id": canonical_target(raw),
                 }
                 try:
                     async for message in self._download_target(
@@ -233,9 +254,9 @@ class DownloadHandler:
                 if result["files"] or result.get("skipped_dup"):
                     success += 1
                 if result["failed"] and not result["files"]:
-                    failed.append(raw)
+                    failed.append(canonical_target(raw))
                 elif result["failed"]:
-                    failed.append(f"{raw}(部分话失败)")
+                    failed.append(f"{canonical_target(raw)}(部分话失败)")
                 if result.get("quota_stopped"):
                     quota_stopped = True
 
@@ -259,8 +280,8 @@ class DownloadHandler:
                     " | ".join(final_lines),
                 )
         except asyncio.CancelledError:
-            # 停止提示统一由 stop() 发出，这里不重复回复（BUG-005）
-            raise
+            # 与 jmstop 一致：停止确认由 stop() 发，下载协程退出时再补一条。
+            yield self.messaging.plain(event, "⏹️ 当前下载已停止")
         finally:
             tasks = self.state.download_tasks.get(user_id)
             if tasks is not None:
@@ -270,26 +291,40 @@ class DownloadHandler:
             self.progress.clear(user_id, task)
 
     # ---------------- 目标识别 ----------------
+    @staticmethod
+    def _resolve_failure(target: str, comic_error, chapter_error):
+        """两种探测都失败时保留错误等级：网络失败优先，其次查无。"""
+        for exc in (comic_error, chapter_error):
+            if isinstance(exc, ManwaError) and "源站不可达" in str(exc):
+                return exc
+        return ManwaError(f"未取到书号或章节 {target}")
+
     async def _resolve(self, target: str) -> tuple[Comic, Chapter | None]:
+        comic_error = None
         try:
             comic = await self.catalog.detail(target)
             return comic, None
-        except Exception:
-            try:
-                context = await self.client.chapter_context(target)
-            except Exception as exc:
-                raise ValueError(f"找不到书号或章节 {target}") from exc
+        except Exception as exc:
+            comic_error = exc
+
+        try:
+            context = await self.client.chapter_context(target)
+        except Exception as exc:
+            chapter_error = exc
+        else:
             comic = Comic(
-                id=context.get("book_id") or str(target),
+                id=context.get("book_id") or canonical_target(target),
                 title=context.get("title") or f"章节 {target}",
             )
             chapter = Chapter(
-                id=str(target),
+                id=canonical_target(target),
                 title=context.get("chapter_title") or context.get("title", ""),
                 index=context.get("chapter_index") or 1,
             )
             comic.chapters = [chapter]
             return comic, chapter
+
+        raise self._resolve_failure(target, comic_error, chapter_error) from chapter_error
 
     async def _download_target(
         self, event, raw, label, output_format, expr, latest, sent_ranges, result
@@ -299,7 +334,12 @@ class DownloadHandler:
             comic, chapter_only = await self._resolve(raw)
         except Exception as exc:
             result["failed"] += 1
-            yield self.messaging.plain(event, f"❌ {label} 识别失败：{exc}")
+            reason = self.catalog.view_error(exc)
+            if reason.startswith("❌ "):
+                reason = reason[2:]
+            if reason.startswith("查询失败："):
+                reason = reason[len("查询失败："):]
+            yield self.messaging.plain(event, f"❌ {label} 识别失败：{reason}")
             return
 
         result["id"] = comic.id
@@ -307,6 +347,13 @@ class DownloadHandler:
 
         # ---- 选择话 / 页段 ----
         if chapter_only is not None:
+            if latest:
+                result["failed"] += 1
+                yield self.messaging.plain(
+                    event,
+                    f"⚠️ {label} -latest 仅支持漫画ID，不支持单章节ID",
+                )
+                return
             page_range = None
             if expr:
                 # 章节目标不看「第几话」前缀，只取冒号后的页段：
@@ -376,33 +423,74 @@ class DownloadHandler:
         expected_total = 0
         pages_done = 0
         failed_chapters = 0
-        for position, chapter in enumerate(chapters, start=1):
+        chapters_done = 0
+        photo_threads = max(1, int(getattr(self.settings, "photo_threads", 2) or 2))
+        chapter_semaphore = asyncio.Semaphore(photo_threads)
+        chapter_progress: dict[str, tuple[int, int]] = {}
+
+        def publish_progress():
+            self.progress.update(
+                user_id,
+                done=pages_done,
+                total=max(expected_total, pages_done),
+                chapters_done=chapters_done,
+            )
+
+        def account_progress(chapter_id: str, done: int, total: int):
+            nonlocal pages_done, expected_total
+            prev_done, prev_total = chapter_progress.get(chapter_id, (0, 0))
+            if total > prev_total:
+                expected_total += total - prev_total
+            if done > prev_done:
+                pages_done += done - prev_done
+            chapter_progress[chapter_id] = (max(done, prev_done), max(total, prev_total))
+            publish_progress()
+
+        async def download_one(position: int, chapter: Chapter):
+            nonlocal chapters_done, failed_chapters
             max_page = max_pages.get(chapter.id)
-            if self.cache.chapter_complete(comic.id, chapter.id, chapter.index, max_page=max_page):
+            if self.cache.chapter_complete(
+                comic.id, chapter.id, chapter.index, max_page=max_page
+            ):
                 files = self.cache.chapter_image_paths(comic.id, chapter.id, chapter.index)
                 if max_page:
                     files = files[: int(max_page)]
-                pages_done += len(files)
-                expected_total += len(files)
-                self.progress.update(
-                    user_id,
-                    done=pages_done,
-                    total=expected_total,
-                    chapters_done=position,
-                )
-                continue
+                account_progress(chapter.id, len(files), len(files))
+                chapters_done += 1
+                publish_progress()
+                return position, chapter, files, False, len(files), None
 
-            def on_progress(done, total, base=pages_done, base_total=expected_total):
-                self.progress.update(user_id, done=base + done, total=base_total + total)
+            def on_progress(done, total):
+                account_progress(chapter.id, done, total)
 
             try:
-                files, partial, total = await self.downloader.ensure_chapter(
-                    comic, chapter, max_page=max_page, on_progress=on_progress
-                )
+                async with chapter_semaphore:
+                    files, partial, total = await self.downloader.ensure_chapter(
+                        comic, chapter, max_page=max_page, on_progress=on_progress
+                    )
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
+                chapters_done += 1
                 failed_chapters += 1
+                publish_progress()
+                return position, chapter, [], False, 0, exc
+
+            # 缓存命中或异常路径可能没有触发回调，这里补齐一次总量。
+            account_progress(chapter.id, len(files), total)
+            chapters_done += 1
+            publish_progress()
+            return position, chapter, files, partial, total, None
+
+        tasks = [
+            asyncio.create_task(download_one(position, chapter))
+            for position, chapter in enumerate(chapters, start=1)
+        ]
+        results = await asyncio.gather(*tasks)
+        results.sort(key=lambda item: item[0])
+
+        for _position, chapter, files, partial, total, exc in results:
+            if exc is not None:
                 result["failed"] += 1
                 yield self.messaging.plain(
                     event,
@@ -410,15 +498,6 @@ class DownloadHandler:
                     "已下载的图片会保留缓存，重发命令可续传。",
                 )
                 continue
-
-            expected_total += total
-            pages_done += len(files)
-            self.progress.update(
-                user_id,
-                done=pages_done,
-                total=expected_total,
-                chapters_done=position,
-            )
             if partial:
                 yield self.messaging.plain(
                     event,
@@ -642,7 +721,9 @@ class DownloadHandler:
         done = max(0, int(state.get("done") or 0))
         total = max(0, int(state.get("total") or 0))
         stage = state.get("stage") or "downloading"
-        prefix = f"MW{book_id}《{title}》" if book_id else "正在识别漫画"
+        if not book_id:
+            return "正在识别漫画，请稍候"
+        prefix = f"MW{book_id}《{title}》"
         if stage == "packaging":
             return f"{prefix}：正在打包（已下载 {done} 页）"
         if total > 0:

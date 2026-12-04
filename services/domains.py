@@ -84,8 +84,9 @@ class DomainService:
 
         states: dict[str, str] = {}
         valid: list[str] = []
+        primary = self.settings.domains[0] if self.settings.domains else ""
         for host in candidates:
-            ok, detail = await self.client.ping(host, deep=host == self.settings.domain)
+            ok, detail = await self.client.ping(host, deep=host == primary)
             states[host] = detail
             if ok:
                 valid.append(host)

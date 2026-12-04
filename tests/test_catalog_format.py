@@ -52,14 +52,91 @@ class CatalogFormatTest(unittest.TestCase):
 
     def test_detail_uses_mw_id(self):
         text = make_service().format_detail(make_comic())
-        self.assertIn("🆔 MW5203", text)
+        self.assertIn("🆔 ID:    MW5203", text)
         self.assertNotIn("/book/", text)
 
-    def test_chapter_line_format(self):
+    def test_detail_can_hide_author_and_tags(self):
+        text = make_service().format_detail(
+            make_comic(), show_author=False, show_tags=False
+        )
+        self.assertNotIn("✍️ 作者:", text)
+        self.assertNotIn("🏷️ 标签:", text)
+        self.assertIn("📅 最后更新:", text)
+
+    def test_detail_footer_has_three_download_hints(self):
+        text = make_service().format_detail(make_comic())
+        self.assertIn("💡 /mwlist 5203 话列表", text)
+        self.assertIn("/mw 5203 PDF", text)
+        self.assertIn("/mwzip 5203 ZIP", text)
+        self.assertNotIn("页数按需抓取", text)
+
+    def test_detail_shows_all_tags_description_and_update_time(self):
+        comic = make_comic()
+        comic.tags = [f"标签{i}" for i in range(1, 21)]
+        comic.description = "长简介" * 200
+        comic.update_time = "2026-12-04"
+        text = make_service().format_detail(comic)
+        self.assertIn("标签20", text)
+        self.assertIn(comic.description, text)
+        self.assertIn("📅 最后更新:  2026-12-04", text)
+
+    def test_detail_partial_pages_are_not_called_total(self):
+        comic = make_comic()
+        comic.chapters[0].index = 1
+        comic.chapters[1].index = 2
+        comic.chapters[0].pages = 7
+        text = make_service().format_detail(comic)
+        self.assertIn("📄 已抓取:    前 1 话共 7 页", text)
+        self.assertNotIn("总页数", text)
+
+    def test_detail_full_pages_show_total(self):
+        comic = make_comic()
+        comic.chapters[0].pages = 7
+        comic.chapters[1].pages = 8
+        text = make_service().format_detail(comic)
+        self.assertIn("📄 总页数:    15 页", text)
+        self.assertNotIn("已抓取", text)
+
+    def test_detail_empty_author_and_tags_show_none(self):
+        comic = make_comic()
+        comic.author = ""
+        comic.tags = []
+        text = make_service().format_detail(comic)
+        self.assertIn("✍️ 作者:  无", text)
+        self.assertIn("🏷️ 标签:  无", text)
+
+    def test_detail_empty_chapters_show_placeholder(self):
+        comic = make_comic()
+        comic.chapters = []
+        text = make_service().format_detail(comic)
+        self.assertIn("共0话", text)
+        self.assertIn("暂无话", text)
+        self.assertIn("总页数:    未知", text)
+
+    def test_view_error_maps_missing_and_network(self):
+        from astrbot_plugin_manwa.core.client import ManwaError
+
+        self.assertEqual(
+            make_service().view_error(ManwaError("未取到 /book/1 的详情")),
+            "❌ 查无此本/话，请检查 ID 是否正确",
+        )
+        self.assertIn("网络请求全部失败", make_service().view_error(ManwaError("源站不可达：x")))
+
         text, total_pages, next_cmd = make_service().chapter_page(make_comic(), 1)
         self.assertEqual(total_pages, 1)
         self.assertIn("第11话 [MW31530683] 洗碗时被顶到最深处", text)
         self.assertNotIn("/chapter/", text)
+        self.assertEqual(next_cmd, "")
+
+    def test_chapter_page_matches_jmlist_layout(self):
+        text, total_pages, next_cmd = make_service().chapter_page(make_comic(), 1)
+        self.assertIn("📚 爱情魔咒 (完整版)", text)
+        self.assertIn("🆔 MW5203 | 共2话 | 第1/1页", text)
+        self.assertIn("━━━━━━━━━━━━━━━", text)
+        self.assertIn("前方编号为网站话序号", text)
+        self.assertIn("💡 下载单话：/mw <章节id>；下载全本：/mw 5203", text)
+        self.assertNotIn("页数按需抓取", text)
+        self.assertEqual(total_pages, 1)
         self.assertEqual(next_cmd, "")
 
     def test_empty_search_hint(self):

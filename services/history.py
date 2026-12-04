@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import threading
 from pathlib import Path
@@ -40,8 +41,22 @@ class HistoryService:
     def list(self, user_id) -> list[dict]:
         return self._load().get(str(user_id), [])
 
+    def load(self) -> dict:
+        """返回完整 history.json，供管理员 /mwhis -all 使用。"""
+        return self._load()
+
     def clear(self, user_id) -> None:
         with self._lock:
             data = self._load()
             data.pop(str(user_id), None)
             self._save(data)
+
+    # history.json 变大后，全量读写不能阻塞事件循环。
+    async def load_async(self) -> dict:
+        return await asyncio.to_thread(self.load)
+
+    async def list_async(self, user_id) -> list[dict]:
+        return await asyncio.to_thread(self.list, user_id)
+
+    async def clear_async(self, user_id) -> None:
+        await asyncio.to_thread(self.clear, user_id)

@@ -32,7 +32,7 @@ def build_help(settings) -> str:
         "  /mwrank [hot|new|end] [页码]      排行榜（人气/新番/完结）\n"
         "━━━━━━━━━━━━━━━\n"
         "📖 详情：\n"
-        "  /mwv <漫画ID>                     查详情（前10话带页数）\n"
+        "  /mwv <漫画ID> [-author|-tag|-pic]  查详情（封面/作者/标签可隐藏）\n"
         "  /mwlist <漫画ID> [页码]           只看话列表（当前页带页数）\n"
         "  章节ID 误填会提示所属漫画，不会再说“已下架”\n"
         "  /mwd 与 /mwv 等价（旧写法保留）\n"
@@ -58,6 +58,7 @@ def build_help(settings) -> str:
         "━━━━━━━━━━━━━━━\n"
         "📊 其他：\n"
         "  /mwhis [页码|clear]               下载历史\n"
+        "  /mwhis -all [页码]                管理员看全部成员历史（可配开关）\n"
         "  /mwdomain [refresh]               域名状态；refresh 立即重抓发布页\n"
         "  /mwupdate                         查看更新日志\n"
         "  /mwhelp                           本帮助\n"
@@ -71,6 +72,25 @@ def build_help(settings) -> str:
 
 
 CHANGELOG = """📝 更新日志
+
+v0.3.12
+· 配置 schema 与 jm 对齐：共同项默认值/滑杆一致，domain 支持多域名
+· 移除 img_host / extra_domains / download_concurrency，新增 photo_threads / image_threads
+· 话下载与单话图片分别按 photo_threads / image_threads 并发
+
+v0.3.3
+· mwlist 版式对齐 jmlist：发送「📚 获取 MW{ID} 的话列表...」，头部带共N话/第x页
+· 话行后带网站话序号说明，底部给「下载单话 / 下载全本」
+· 页码超范围不再夹到末页，改为明确提示；最后一页也保留翻页会话
+
+v0.3.2
+· mwv 先发「🔍 查询 MW{ID} ...」，支持 -author 不带作者、-tag 不带标签、-pic 不发封面
+· 详情底部改为「/mwlist 话列表 | /mw PDF | /mwzip ZIP」，删掉页数抓取说明
+· 封面原图存到 jmcomic 的 downloads/MW{ID}/cover.{后缀}，/jmclean 可一并清理
+
+v0.3.1
+· mwv 详情加分隔线，标签/简介全量输出，总页数按缓存显示，最后更新时间固定显示
+· 封面转 MW{ID}_封面.pdf 发送
 
 v0.3.0
 · 新增 /mwrank：人气榜 / 新番榜 / 完结榜（/rank 一页三榜，按 10 条分页）

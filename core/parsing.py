@@ -16,6 +16,16 @@ _WS = re.compile(r"\s+")
 _TAG = re.compile(r"<[^>]+>")
 
 
+def parse_positive_page(token, label: str = "页码") -> int:
+    """严格解析正整数页码，0/负数/字母/符号都会抛出中文错误。"""
+    if not re.fullmatch(r"\d+", str(token).strip()):
+        raise ValueError(f"{label}必须是大于 0 的整数")
+    value = int(token)
+    if value < 1:
+        raise ValueError(f"{label}必须是大于 0 的整数")
+    return value
+
+
 def clean(text: str) -> str:
     """去标签、反转义、压缩空白。"""
     if not text:

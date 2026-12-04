@@ -65,16 +65,17 @@ class PluginSettings:
     download_dir: Path
     zip_dir: Path
 
-    domain: str = DEFAULT_DOMAIN
+    domain: str = ""
+    # 兼容旧配置：schema 已移除 extra_domains，已有用户配置仍能继续生效。
     extra_domains: list[str] = field(default_factory=list)
-    img_host: str = ""
 
     storage_dir: str = ""
-    request_timeout: int = 20
-    client_retry_times: int = 2
+    request_timeout: int = 15
+    client_retry_times: int = 5
     download_retry_times: int = 3
-    download_retry_interval: int = 2
-    download_concurrency: int = 4
+    download_retry_interval: float = 3.0
+    photo_threads: int = 2
+    image_threads: int = 5
 
     per_page: int = 10
     list_page_limit: int = 0
@@ -94,6 +95,7 @@ class PluginSettings:
     page_turn_timeout: int = 60
     page_turn_keyword_enabled: bool = True
     history_max: int = 200
+    history_all_enabled: bool = True
 
     subscribe_interval: int = 3600
     subscription_push_limit: int = 10
@@ -103,6 +105,9 @@ class PluginSettings:
     max_batch_targets: int = 0
 
     convert_title: bool = True
+    convert_tags: bool = True
+    convert_author: bool = True
+    send_cover: bool = True
     sensitive_filter: bool = True
     custom_sensitive: str = ""
     custom_sensitive_map: dict = field(default_factory=dict)
@@ -111,9 +116,9 @@ class PluginSettings:
 
     @property
     def domains(self) -> list[str]:
-        """配置优先，内置域名兜底，去重保序。"""
+        """配置优先，内置域名兜底，去重保序；domain 本身支持逗号分隔多个。"""
         result: list[str] = []
-        for item in [self.domain, *self.extra_domains, *BUILTIN_DOMAINS]:
+        for item in [*_split(self.domain), *self.extra_domains, *BUILTIN_DOMAINS]:
             item = (item or "").strip().strip("/")
             item = item.replace("https://", "").replace("http://", "")
             if item and item not in result:
@@ -122,7 +127,8 @@ class PluginSettings:
 
     @property
     def base_url(self) -> str:
-        return f"https://{self.domain}"
+        primary = self.domains[0] if self.domains else DEFAULT_DOMAIN
+        return f"https://{primary}"
 
     def prepare_directories(self) -> None:
         for path in (self.data_dir, self.download_dir, self.zip_dir):
@@ -172,37 +178,52 @@ class PluginSettings:
             data_dir=data_dir,
             download_dir=storage_root / "downloads",
             zip_dir=storage_root / "zips",
-            domain=str(config.get("domain", "") or DEFAULT_DOMAIN),
+            domain=str(config.get("domain", "") or ""),
             extra_domains=_split(config.get("extra_domains", "")),
-            img_host=str(config.get("img_host", "") or ""),
             storage_dir=storage_raw,
-            request_timeout=max(5, as_int("request_timeout", 20)),
-            client_retry_times=max(1, as_int("client_retry_times", 2)),
-            download_retry_times=max(1, as_int("download_retry_times", 3)),
-            download_retry_interval=max(0, as_int("download_retry_interval", 2)),
-            download_concurrency=max(1, as_int("download_concurrency", 4)),
+            request_timeout=min(60, max(5, as_int("request_timeout", 15))),
+            client_retry_times=min(10, max(1, as_int("client_retry_times", 5))),
+            download_retry_times=min(10, max(1, as_int("download_retry_times", 3))),
+            download_retry_interval=min(
+                30.0, max(0.0, as_float("download_retry_interval", 3.0))
+            ),
+            photo_threads=min(16, max(1, as_int("photo_threads", 2))),
+            image_threads=min(
+                32,
+                max(
+                    1,
+                    as_int(
+                        "image_threads",
+                        as_int("download_concurrency", 5),
+                    ),
+                ),
+            ),
             per_page=min(20, max(5, as_int("per_page", 10))),
             list_page_limit=max(0, min(50, as_int("list_page_limit", 0))),
-            page_prefetch_pages=min(20, max(0, as_int("page_prefetch_pages", 2))),
+            page_prefetch_pages=min(5, max(0, as_int("page_prefetch_pages", 2))),
             domain_refresh_hours=min(168, max(0, as_int("domain_refresh_hours", 24))),
-            pdf_page_limit=min(500, max(10, as_int("pdf_page_limit", 100))),
-            zip_group_size=max(1, as_int("zip_group_size", 5)),
+            pdf_page_limit=min(500, max(1, as_int("pdf_page_limit", 100))),
+            zip_group_size=min(50, max(1, as_int("zip_group_size", 5))),
             zip_page_limit=min(500, max(0, as_int("zip_page_limit", 200))),
             include_info_page=as_bool("include_info_page", True),
-            send_interval=max(0.0, as_float("send_interval", 5.0)),
+            send_interval=min(10.0, max(0.0, as_float("send_interval", 5.0))),
             allow_group=as_bool("allow_group", True),
             enabled_groups=set(_split(config.get("enabled_groups", ""))),
             use_proxy=as_bool("use_proxy", False),
             proxy_url=str(config.get("proxy_url", "") or ""),
-            page_turn_timeout=max(0, as_int("page_turn_timeout", 60)),
+            page_turn_timeout=min(600, max(0, as_int("page_turn_timeout", 60))),
             page_turn_keyword_enabled=as_bool("page_turn_keyword_enabled", True),
-            history_max=max(0, as_int("history_max", 200)),
-            subscribe_interval=max(0, as_int("subscribe_interval", 3600)),
-            subscription_push_limit=max(1, as_int("subscription_push_limit", 10)),
-            daily_file_limit=max(0, as_int("daily_file_limit", 0)),
-            hourly_file_limit=max(0, as_int("hourly_file_limit", 0)),
-            max_batch_targets=max(0, as_int("max_batch_targets", 0)),
+            history_max=min(10000, max(0, as_int("history_max", 200))),
+            history_all_enabled=as_bool("history_all_enabled", True),
+            subscribe_interval=min(86400, max(0, as_int("subscribe_interval", 3600))),
+            subscription_push_limit=min(30, max(1, as_int("subscription_push_limit", 10))),
+            daily_file_limit=min(500, max(0, as_int("daily_file_limit", 0))),
+            hourly_file_limit=min(200, max(0, as_int("hourly_file_limit", 0))),
+            max_batch_targets=min(50, max(0, as_int("max_batch_targets", 0))),
             convert_title=as_bool("convert_title", True),
+            convert_tags=as_bool("convert_tags", True),
+            convert_author=as_bool("convert_author", True),
+            send_cover=as_bool("send_cover", True),
             sensitive_filter=as_bool("sensitive_filter", True),
             custom_sensitive=str(config.get("custom_sensitive", "") or ""),
             custom_sensitive_map=_parse_sensitive_map(config.get("custom_sensitive", "")),

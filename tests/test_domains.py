@@ -20,11 +20,9 @@ def make_settings():
     return SimpleNamespace(
         domain="manwarp.cc",
         domains=["manwarp.cc"],
-        extra_domains=[],
         use_proxy=False,
         proxy_url="",
-        request_timeout=20,
-        img_host="",
+        request_timeout=15,
     )
 
 

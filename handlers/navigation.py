@@ -19,8 +19,11 @@ class NavigationHandler:
 
         session = self.pagination.get(event)
         if not session or not session.get("next_command"):
+            if session and session.get("at_last_page"):
+                yield self.messaging.plain(event, "已经是最后一页了")
+            else:
+                yield self.messaging.plain(event, "没有可以翻页的列表了（或会话已超时）")
             self.pagination.clear(event)
-            yield self.messaging.plain(event, "没有可以翻页的列表了（或会话已超时）")
             return
 
         command = session["next_command"]

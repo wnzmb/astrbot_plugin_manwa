@@ -25,6 +25,7 @@ class AccessService:
         )
 
     def is_admin(self, event) -> bool:
+        """AstrBot 全局 admins_id 已把 event.role 设为 admin，插件不单独维护管理员账号。"""
         if hasattr(event, "is_admin"):
             try:
                 return bool(event.is_admin())

@@ -24,8 +24,11 @@ class CatalogService:
 
     # ---------------- 取数 ----------------
     async def search(self, keyword: str, page: int = 1):
-        comics = await self.client.search(keyword, page)
+        comics, _has_next = await self.search_page(keyword, page)
         return comics
+
+    async def search_page(self, keyword: str, page: int = 1):
+        return await self.client.search_page(keyword, page)
 
     async def browse(
         self,
@@ -36,7 +39,21 @@ class CatalogService:
         sort: str = "最新",
         page: int = 1,
     ):
-        comics = await self.client.browse(
+        comics, _has_next = await self.browse_page(
+            tag=tag, gender=gender, area=area, end=end, sort=sort, page=page
+        )
+        return comics
+
+    async def browse_page(
+        self,
+        tag: str = "",
+        gender: str = "全部",
+        area: str = "全部",
+        end: str = "全部",
+        sort: str = "最新",
+        page: int = 1,
+    ):
+        return await self.client.browse_page(
             tag=tag or "",
             gender=GENDER_OPTIONS.get(gender, "-1"),
             area=AREA_OPTIONS.get(area, ""),
@@ -44,7 +61,6 @@ class CatalogService:
             sort=SORT_OPTIONS.get(sort, "-1"),
             page=page,
         )
-        return comics
 
     async def detail(self, book_id: str):
         comic = await self.client.detail(book_id)
@@ -240,7 +256,10 @@ class CatalogService:
     def format_chapter_line(self, chapter, index: int | None = None) -> str:
         """统一 mwv/mwlist 的章节行：第n话 [MW章节id] 标题（N页）。"""
         position = int(index or getattr(chapter, "index", 0) or 0)
-        raw_title = self.text.safe_text(getattr(chapter, "title", "") or "")
+        raw_title = self.text.safe_text(
+            getattr(chapter, "title", "") or "",
+            getattr(self.settings, "convert_title", True),
+        )
         # 章节标题常写成「第1话 第1话：xxx」，把重复的话号前缀全部剥掉
         while True:
             stripped = re.sub(r"^第\s*\d+\s*话\s*[:：]?\s*", "", raw_title).strip()
@@ -255,42 +274,88 @@ class CatalogService:
             suffix = f"（无标题，{pages}页）" if pages else "（无标题）"
         return f"第{position}话 [MW{getattr(chapter, 'id', '')}] {suffix}"
 
-    def format_detail(self, comic) -> str:
+    def format_detail(self, comic, show_author=True, show_tags=True) -> str:
         safe_title = self.text.safe_text(comic.title, self.settings.convert_title)
-        lines = [f"📖 {safe_title}", f"🆔 MW{comic.id}"]
-        if comic.author:
-            lines.append(f"✍️ 作者：{self.text.safe_text(comic.author)}")
-        meta = []
-        if comic.status:
-            meta.append(comic.status)
-        if comic.region:
-            meta.append(comic.region)
-        if comic.kind:
-            meta.append(comic.kind)
+        sep = "━━━━━━━━━━━━━━━"
+        lines = [
+            sep,
+            f"  📖 标题:  {safe_title}",
+            f"  🆔 ID:    MW{comic.id}",
+        ]
+        if show_author:
+            author = (
+                self.text.safe_text(
+                    comic.author, getattr(self.settings, "convert_author", True)
+                )
+                if comic.author
+                else "无"
+            )
+            lines.append(f"  ✍️ 作者:  {author}")
+        lines.append(sep)
+        lines.append(f"  📅 最后更新:  {comic.update_time or '未知'}")
+        page_label, page_value = self.detail_page_info(comic)
+        lines.append(f"  📄 {page_label}:    {page_value}")
+
+        meta = [value for value in (comic.status, comic.region, comic.kind) if value]
         if meta:
-            lines.append("🏷️ " + " / ".join(meta))
-        if comic.tags:
-            tags = [self.text.safe_text(tag) for tag in comic.tags[:12]]
-            lines.append("🔖 " + "、".join(tags))
-        if comic.update_time:
-            lines.append(f"🕒 更新：{comic.update_time}")
-        lines.append(f"📄 共 {comic.chapter_count} 话")
-        if comic.chapters:
-            lines.append("")
-            lines.append(f"📑 前 {min(10, len(comic.chapters))} 话：")
-            for chapter in comic.chapters[:10]:
-                lines.append("   " + self.format_chapter_line(chapter, chapter.index))
-            if len(comic.chapters) > 10:
-                lines.append(f"   … 共 {len(comic.chapters)} 话（全部：/mwlist {comic.id}）")
-            lines.append("   💡 页数按需抓取，抓过的会记进 metadata，下次不再请求")
+            lines.append(f"  📋 分类:      {' / '.join(meta)}")
+
+        if show_tags:
+            convert_tags = getattr(self.settings, "convert_tags", True)
+            tags = [
+                self.text.safe_text(tag, convert_tags) for tag in (comic.tags or [])
+            ]
+            lines.append(f"  🏷️ 标签:  {', '.join(tags) if tags else '无'}")
+
         if comic.description:
             desc = self.text.safe_text(comic.description)
-            lines.append("")
-            lines.append(desc[:300] + ("…" if len(desc) > 300 else ""))
-        lines.append("")
-        lines.append(f"话列表：/mwlist {comic.id}")
-        lines.append(f"下载整本：/mw {comic.id}")
+            lines.append(sep)
+            lines.append(f"  📝 简介:  {desc}")
+
+        lines.append(sep)
+        lines.append(f"  📑 共{comic.chapter_count}话：")
+        if comic.chapters:
+            for chapter in comic.chapters[:10]:
+                lines.append(f"     {self.format_chapter_line(chapter, chapter.index)}")
+            if len(comic.chapters) > 10:
+                lines.append(
+                    f"     ... 共{len(comic.chapters)}话，仅显示前10话"
+                    f"（查看全部：/mwlist {comic.id}）"
+                )
+            lines.append(
+                "     💡 前方编号为网站话序号，方括号后为漫画自身的章节标题（两者可能不同）"
+            )
+        else:
+            lines.append("     暂无话")
+
+        lines.append(sep)
+        lines.append(
+            f"💡 /mwlist {comic.id} 话列表 | /mw {comic.id} PDF | /mwzip {comic.id} ZIP"
+        )
         return "\n".join(lines)
+
+    def detail_page_info(self, comic) -> tuple[str, str]:
+        """详情页页数：全部话都有页数才叫总页数，否则只报已抓取范围。"""
+        chapters = list(comic.chapters or [])
+        if not chapters:
+            return "总页数", "未知"
+        known = [chapter for chapter in chapters if self.chapter_pages(chapter) > 0]
+        if not known:
+            return "总页数", "未知"
+        total_pages = sum(self.chapter_pages(chapter) for chapter in known)
+        if len(known) == len(chapters):
+            return "总页数", f"{total_pages} 页"
+        is_prefix = [chapter.index for chapter in known] == list(
+            range(1, len(known) + 1)
+        )
+        if is_prefix:
+            return "已抓取", f"前 {len(known)} 话共 {total_pages} 页"
+        return "已抓取", f"{len(known)} 话共 {total_pages} 页"
+
+    def detail_page_summary(self, comic) -> str:
+        """兼容旧调用：返回带 emoji 的单行页数说明。"""
+        label, value = self.detail_page_info(comic)
+        return f"📄 {label}:    {value}"
 
     def format_rank(self, section: dict, page: int) -> tuple[str, int, str]:
         """排行榜文案：站点一页给全量（约 50 本），这里按 per_page 分页。"""
@@ -333,17 +398,20 @@ class CatalogService:
         page = min(max(1, page), total_pages)
         start = (page - 1) * per_page
         chunk = comic.chapters[start:start + per_page]
-        lines = [f"📄 {self.text.safe_text(comic.title)} · 话列表 第 {page}/{total_pages} 页"]
+        title = self.text.safe_text(comic.title, self.settings.convert_title)
+        lines = [
+            f"📚 {title}",
+            f"🆔 MW{comic.id} | 共{total}话 | 第{page}/{total_pages}页",
+            "━━━━━━━━━━━━━━━",
+        ]
         for chapter in chunk:
             lines.append(self.format_chapter_line(chapter, chapter.index))
-        lines.append("")
-        lines.append("💡 页数按需抓取，抓过的会记进 metadata，下次不再请求")
-        lines.append(f"下载整本：/mw {comic.id}")
-        lines.append(f"下载指定话：/mw {comic.id} -c {chunk[0].index}-{chunk[-1].index}" if chunk else "")
+        lines.append("💡 前方编号为网站话序号，方括号后为漫画自身的章节标题（两者可能不同）")
         next_cmd = ""
         if page < total_pages:
             next_cmd = f"/mwlist {comic.id} {page + 1}"
-            lines.append(f"下一页：{next_cmd}（或发「下页」）")
+            lines.append(f"\n下一页：{next_cmd}")
+        lines.append(f"💡 下载单话：/mw <章节id>；下载全本：/mw {comic.id}")
         return "\n".join(line for line in lines if line), total_pages, next_cmd
 
     @staticmethod
@@ -355,3 +423,49 @@ class CatalogService:
         if isinstance(exc, ManwaError):
             return f"⚠️ {action}失败：{exc}"
         return f"⚠️ {action}失败：{type(exc).__name__}: {exc}"
+
+    @staticmethod
+    def view_error(exc: Exception) -> str:
+        """对齐 jmv 的详情错误文案。"""
+        if isinstance(exc, ManwaError):
+            text = str(exc)
+            if any(key in text for key in ("未取到", "书号不合法", "HTTP 404")):
+                return "❌ 查无此本/话，请检查 ID 是否正确"
+            if "源站不可达" in text:
+                return (
+                    "❌ 网络请求全部失败，可尝试在插件配置中更换域名；"
+                    "如已启用代理，请检查 proxy_url 是否可连通\n"
+                    f"{text}"
+                )
+            return f"❌ 查询失败：{text}"
+        return f"❌ 查询失败：{type(exc).__name__}: {exc}"
+
+    @staticmethod
+    def list_error(exc: Exception, action: str = "获取话列表") -> str:
+        """对齐 jmlist 的错误分级文案。"""
+        if isinstance(exc, ManwaError):
+            text = str(exc)
+            if any(key in text for key in ("未取到", "书号不合法", "HTTP 404")):
+                return "❌ 查无此本/话，请检查 ID 是否正确"
+            if "源站不可达" in text:
+                return (
+                    "❌ 网络请求全部失败，可尝试在插件配置中更换域名；"
+                    "如已启用代理，请检查 proxy_url 是否可连通\n"
+                    f"{text}"
+                )
+            return f"❌ {action}失败：{text}"
+        return f"❌ {action}失败：{type(exc).__name__}: {exc}"
+
+    @staticmethod
+    def search_error(exc: Exception) -> str:
+        """对齐 jms 的搜索错误分级文案。"""
+        if isinstance(exc, ManwaError):
+            text = str(exc)
+            if "源站不可达" in text:
+                return (
+                    "❌ 网络请求全部失败，可尝试在插件配置中更换域名；"
+                    "如已启用代理，请检查 proxy_url 是否可连通\n"
+                    f"{text}"
+                )
+            return f"❌ 搜索失败：{text}"
+        return f"❌ 搜索失败：{type(exc).__name__}: {exc}"

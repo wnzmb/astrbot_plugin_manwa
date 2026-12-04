@@ -1,9 +1,17 @@
 """分类浏览、排行榜、下载历史、域名状态。"""
 
+import re
+
 from astrbot.api.event import AstrMessageEvent
 
 from ..core.config import AREA_OPTIONS, END_OPTIONS, GENDER_OPTIONS, SORT_OPTIONS
-from ..core.parsing import normalize_rank_type
+from ..core.parsing import RANK_NAMES, normalize_rank_type, parse_positive_page
+
+RANK_USAGE = (
+    "用法：/mwrank [hot|new|end] [页码]\n"
+    "  hot 人气榜（默认） | new 新番榜 | end 完结榜\n"
+    "示例：/mwrank new 2"
+)
 
 TAG_HINT = (
     "热血、玄幻、恋爱、冒险、古风、都市、穿越、奇幻、搞笑、少年、战斗、重生、逆袭、"
@@ -132,46 +140,152 @@ class LibraryHandler:
         yield self.messaging.plain(event, text)
 
     # ---------------- 历史 ----------------
+    @staticmethod
+    def _history_line(item: dict, index: int | None = None) -> str:
+        prefix = f"{index}. " if index is not None else "· "
+        return (
+            f"{prefix}{item.get('time', '')} [MW{item.get('id', '')}] "
+            f"《{item.get('title', '')}》  {item.get('chapters', 0)} 话 / "
+            f"{item.get('pages', 0)} 页 / {item.get('size_mb', 0)}MB"
+        )
+
     async def history(self, event: AstrMessageEvent):
         if not self.access.check_permission(event):
             yield self.messaging.plain(event, self.access.permission_denied_text(event))
             return
+        self.pagination.clear(event)
         args = (event.message_str or "").split()[1:]
         user_id = str(event.get_sender_id())
 
         if args and args[0].lower() == "clear":
-            self.history_service.clear(user_id)
-            yield self.messaging.plain(event, "🧹 下载历史已清空")
+            await self.history_service.clear_async(user_id)
+            yield self.messaging.plain(event, "🧹 你的下载历史已清空")
             return
 
-        items = self.history_service.list(user_id)
-        if not items:
-            yield self.messaging.plain(event, "还没有下载记录。先用 /mw <书号> 下一本吧。")
-            return
-
+        show_all = any(token.lower() in ("-all", "all") for token in args)
         page = 1
-        if args and args[0].isdigit():
-            page = max(1, int(args[0]))
+        if show_all:
+            page_seen = False
+            for token in args:
+                if token.lower() in ("-all", "all"):
+                    continue
+                if page_seen:
+                    yield self.messaging.plain(
+                        event, "用法：/mwhis [页码] -all\n页码只能填一个"
+                    )
+                    return
+                try:
+                    page = parse_positive_page(token)
+                    page_seen = True
+                except ValueError as exc:
+                    yield self.messaging.plain(
+                        event, f"⚠️ {exc}\n用法：/mwhis [页码] -all"
+                    )
+                    return
+
+            if not self.access.is_admin(event):
+                yield self.messaging.plain(event, "⚠️ 只有管理员可以使用 /mwhis -all")
+                return
+            if not getattr(self.settings, "history_all_enabled", True):
+                yield self.messaging.plain(event, "⚠️ 管理员查看全部历史已关闭")
+                return
+            data = await self.history_service.load_async()
+            active_users = [(uid, items) for uid, items in data.items() if items]
+            if not active_users:
+                yield self.messaging.plain(event, "还没有任何下载记录")
+                return
+
+            page_size = 10
+            total_users = len(active_users)
+            total_records = sum(len(items) for _uid, items in active_users)
+            total_pages = max(
+                1,
+                max(
+                    (len(items) + page_size - 1) // page_size
+                    for _uid, items in active_users
+                ),
+            )
+            if page > total_pages:
+                yield self.messaging.plain(
+                    event,
+                    f"⚠️ 全部成员历史共 {total_records} 条，只有 {total_pages} 页，"
+                    f"已到最后一页（/mwhis -all {total_pages}）",
+                )
+                return
+
+            lines = []
+            for uid, items in active_users:
+                start = (page - 1) * page_size
+                page_items = items[start:start + page_size]
+                lines.append(
+                    f"👤 用户 {uid}（共{len(items)}条，本页{len(page_items)}条）"
+                )
+                if not page_items:
+                    lines.append("  （本页无记录）")
+                for offset, item in enumerate(page_items, 1):
+                    lines.append(
+                        "  " + self._history_line(item, start + offset)
+                    )
+                lines.append("")
+
+            reply = (
+                f"🗂️ 全部成员下载历史（{total_users}人，共{total_records}条，"
+                f"第{page}/{total_pages}页）\n\n"
+                + "\n".join(lines)
+            ).rstrip()
+            nav = []
+            if page > 1:
+                nav.append(f"上一页：/mwhis -all {page - 1}")
+            if page < total_pages:
+                nav.append(f"下一页：/mwhis -all {page + 1}")
+            if nav:
+                reply += "\n\n" + "\n".join(nav)
+            next_cmd = f"/mwhis -all {page + 1}" if page < total_pages else ""
+            self.pagination.remember(
+                event, next_cmd, page, bool(next_cmd), total_pages
+            )
+            yield self.messaging.plain(event, reply)
+            return
+
+        if len(args) > 1:
+            yield self.messaging.plain(event, "用法：/mwhis [页码]\n页码只能填一个")
+            return
+        try:
+            page = parse_positive_page(args[0]) if args else 1
+        except ValueError as exc:
+            yield self.messaging.plain(event, f"⚠️ {exc}\n用法：/mwhis [页码]")
+            return
+
+        items = await self.history_service.list_async(user_id)
+        if not items:
+            yield self.messaging.plain(event, "还没有下载记录")
+            return
+
         per_page = self.settings.per_page
         total_pages = max(1, (len(items) + per_page - 1) // per_page)
-        page = min(page, total_pages)
-        chunk = items[(page - 1) * per_page: page * per_page]
-
-        lines = [f"🗂️ 下载历史 第 {page}/{total_pages} 页 · 共 {len(items)} 条"]
-        for item in chunk:
-            lines.append(
-                f"· {item.get('time', '')} [MW{item.get('id', '')}] 《{item.get('title', '')}》"
-                f"  {item.get('chapters', 0)} 话 / {item.get('pages', 0)} 页 / "
-                f"{item.get('size_mb', 0)}MB"
+        if page > total_pages:
+            yield self.messaging.plain(
+                event,
+                f"⚠️ 下载历史共 {len(items)} 条，只有 {total_pages} 页，已到最后一页\n"
+                f"🔙 回到最后一页：/mwhis {total_pages}",
             )
+            return
+
+        chunk = items[(page - 1) * per_page: page * per_page]
+        lines = [f"🗂️ 下载历史 第 {page}/{total_pages} 页 · 共 {len(items)} 条"]
+        lines.extend(self._history_line(item) for item in chunk)
         if page < total_pages:
             lines.append("")
             lines.append(f"下一页：/mwhis {page + 1}（或发「下页」）")
-        else:
-            lines.append("")
-            lines.append("清空：/mwhis clear")
+        if page > 1:
+            lines.append(f"上一页：/mwhis {page - 1}")
+        lines.append("")
+        lines.append("清空：/mwhis clear")
+
         next_cmd = f"/mwhis {page + 1}" if page < total_pages else ""
-        self.pagination.remember(event, next_cmd, page, bool(next_cmd))
+        self.pagination.remember(
+            event, next_cmd, page, bool(next_cmd), total_pages
+        )
         yield self.messaging.plain(event, "\n".join(lines))
 
     # ---------------- 排行榜 ----------------
@@ -183,33 +297,58 @@ class LibraryHandler:
         self.pagination.clear(event)
 
         args = (event.message_str or "").split()[1:]
-        rank_type = "hot"
+        if len(args) > 2:
+            yield self.messaging.plain(event, RANK_USAGE + "\n类型和页码各填一个")
+            return
+
+        rank_type = ""
         page = 1
+        page_seen = False
         for token in args:
             value = normalize_rank_type(token)
             if value:
+                if rank_type:
+                    yield self.messaging.plain(event, RANK_USAGE + "\n榜单类型只能填一个")
+                    return
                 rank_type = value
-            elif token.isdigit():
-                page = max(1, int(token))
-            else:
-                yield self.messaging.plain(
-                    event,
-                    "用法：/mwrank [hot|new|end] [页码]\n"
-                    "  hot 人气榜（默认） | new 新番榜 | end 完结榜\n"
-                    "示例：/mwrank new 2",
-                )
-                return
+                continue
+            if re.fullmatch(r"[+-]?\d+", token):
+                if page_seen:
+                    yield self.messaging.plain(event, RANK_USAGE + "\n页码只能填一个")
+                    return
+                try:
+                    page = parse_positive_page(token)
+                except ValueError as exc:
+                    yield self.messaging.plain(
+                        event, f"⚠️ {exc}\n用法：/mwrank [hot|new|end] [页码]"
+                    )
+                    return
+                page_seen = True
+                continue
+            yield self.messaging.plain(event, RANK_USAGE)
+            return
+
+        rank_type = rank_type or "hot"
+        rank_name = RANK_NAMES.get(rank_type, "排行榜")
+        yield self.messaging.plain(event, f"🏆 获取{rank_name} 第{page}页...")
 
         try:
             section = await self.catalog.rank(rank_type)
         except Exception as exc:
-            yield self.messaging.plain(event, self.catalog.friendly_error(exc, "获取排行榜"))
+            yield self.messaging.plain(event, self.catalog.list_error(exc, "获取排行榜"))
             return
         if not section:
             yield self.messaging.plain(event, "排行榜暂时没有内容，稍后再试")
             return
 
-        text, _total_pages, next_cmd = self.catalog.format_rank(section, page)
+        text, total_pages, next_cmd = self.catalog.format_rank(section, page)
+        if page > total_pages:
+            total = len(section.get("items") or [])
+            yield self.messaging.plain(
+                event,
+                f"第{page}页没有更多了（共 {total} 本，最多 {total_pages} 页）",
+            )
+            return
         self.pagination.remember(event, next_cmd, page, bool(next_cmd))
         yield self.messaging.plain(event, text)
 
@@ -233,7 +372,11 @@ class LibraryHandler:
         lines.extend(self.domains.status_lines())
 
         valid = self.domains.hosts
-        current = self.client.current_domain if self.client is not None else self.settings.domain
+        current = (
+            self.client.current_domain
+            if self.client is not None
+            else (self.settings.domains[0] if self.settings.domains else "")
+        )
         lines.append("")
         if current and (not valid or current in valid):
             lines.append(f"👉 当前使用：{current}")

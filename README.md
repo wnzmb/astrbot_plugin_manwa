@@ -15,12 +15,13 @@
 
 | 配置 | 默认 | 说明 |
 |---|---|---|
-| `domain` | `manwarp.cc` | 主域名；换域名前先跑 `/mwdomain`（会顺带抓官方发布页里的当前域名池） |
-| `img_host` | 空 | 图片域名失效时才填，例如 `https://mmwwccffiimmgg15.cc` |
+| `domain` | 空（内置 `manwarp.cc`） | 可填多个，英文逗号分隔；换域名前先跑 `/mwdomain`（会顺带抓官方发布页里的当前域名池） |
 | `storage_dir` | 空 | 留空=插件数据目录；可填绝对路径 |
 | `use_proxy` / `proxy_url` | 关 | 支持 http / socks5（socks 需 `aiohttp-socks`） |
+| `photo_threads` / `image_threads` | 2 / 5 | 话并发 / 单话图片并发；调高更快，但更容易被站点限流 |
 | `pdf_page_limit` | 100 | 超过自动分册 |
 | `per_page` | 10 | 话列表/下载历史每页条数（5–20） |
+| `history_all_enabled` | 开 | 是否允许管理员用 `/mwhis -all` 查看全部成员历史 |
 | `list_page_limit` | 0 | 搜索结果每条消息最多显示几条；0=不截断（站点一页给多少显示多少），上限 50 |
 | `page_prefetch_pages` | 2 | 话页数后台预取几页（每页 10 话）；0=不预取 |
 | `domain_refresh_hours` | 24 | 域名池自动刷新间隔；启动时也会检查一次，0=关闭 |
@@ -29,7 +30,9 @@
 | `subscribe_interval` | 3600 | 0=关闭订阅检查 |
 | `sensitive_filter` | 开 | 标题/标签/提示里的敏感词替换成拼音，降低平台违规概率 |
 | `custom_sensitive` | 空 | 多行文本框，每行 `敏感词=拼音`（如 `示例=shili`），和 jmcomic 一致 |
+| `send_cover` | 开 | 详情默认发封面；关后所有详情不发，单次仍可用 `-pic` 关闭 |
 | `convert_title` | 开 | 标题繁转简 |
+| `convert_tags` / `convert_author` | 开 / 开 | 标签 / 作者繁转简 |
 
 ## 命令
 
@@ -38,15 +41,15 @@
 | `/mws <关键词> [页码]` | 全站搜索（纯数字先当书号） |
 | `/mwt <标签> [页码]` | 标签浏览 |
 | `/mwcat [标签] [页码] [-gender X -area X -end X -sort X]` | 分类浏览，取值见下方表 |
-| `/mwv <漫画ID>` | 详情（`/mwd` 为等价旧写法） |
-| `/mwlist <漫画ID> [页码]` | 话列表（当前页带每话页数） |
+| `/mwv <漫画ID> [-author\|-tag\|-pic]` | 详情；默认发封面 PDF（受 `send_cover` 控制），`-pic` 单次不发；`-author`/`-tag` 隐藏作者/标签 |
+| `/mwlist <漫画ID> [页码]` | 话列表，版式/错误文案/QQ 违规兜底对齐 `jmlist`；当前页带每话页数 |
 | `/mwrank [hot\|new\|end] [页码]` | 排行榜：人气 / 新番 / 完结，10 条一页 |
 | `/mw <漫画ID\|章节ID> [-c 话] [-latest N]` | 下载 PDF |
 | `/mwzip <漫画ID\|章节ID> [-c 话] [-latest N]` | 下载 ZIP |
 | `/mwnow` / `/mwstop` | 进度 / 停止（管理员可加 `-all`） |
 | `/mwnext`、`下一页` | 自动翻页 |
 | `/mwrand [标签]` | 随机抽一本 |
-| `/mwhis [页码\|clear]` | 下载历史 |
+| `/mwhis [页码\|clear]` / `/mwhis -all [页码]` | 下载历史；`-all` 管理员查看全部成员 |
 | `/mwsub <漫画ID>` / `/mwsub list` / `/mwsub del <漫画ID>` | 订阅更新 |
 | `/mwdomain [refresh]` | 域名状态：自动刷新时间 + 每个候选的校验结果；`refresh` 立即重抓 |
 | `/mwhelp`、`/mw` | 帮助（两条等价，必选 `<>`、可选 `[]`） |
@@ -73,6 +76,12 @@ ID 统一按 `MW<数字>` 展示（如 `[MW552481]`），填命令时只写数�
 - 话列表接口不给页数，只能逐话抓 `/chapter/<id>`。`mwv` 补前 10 话、`mwlist` 补当前页，抓过的写进 `metadata.json.chapter_pages`，再次查看直接复用。
 - 当前页发完后，后台继续预取 `page_prefetch_pages` 页（默认 2 页 × 10 话）；`0` 关闭。
 - `/rank` 一页同时渲染 新番 / 人气 / 完结 三榜，`/mwrank` 一次请求拿全，按 `per_page` 分页。
+
+### mwv 封面缓存
+
+- `mwv` 默认下载封面（受 `send_cover` 控制），原图存到 `plugin_data/astrbot_plugin_jmcomic/downloads/MW{书号}/cover.{后缀}`，和 jmcomic 的下载缓存同级，`/jmclean` 会按图片一并清理。
+- 发送时转成临时 `MW{书号}_封面.pdf`，发完只删 PDF，保留原图。
+- `-pic` 不下载、不保存、不发送封面。
 
 ### 域名池
 
@@ -102,7 +111,7 @@ python -m unittest discover -s tests -t . -v
 
 - 默认会去 `D:\Program Files\AstrBot\backend\app` 找 `astrbot` 包；装在别处就设环境变量 `ASTRBOT_APP=<AstrBot>/backend/app`。
 - 测试会自动切到临时目录跑，不会在仓库里生成 `./data`。
-- 覆盖（85 例）：HTML 解析（卡片/详情/话/正文图/三榜）、AES 解密、`-c` 话与页段表达式、逐目标参数解析、敏感词替换与拼音还原、帮助文案、`MW<id>` 输出格式、发布页域名解析与域名池校验、话页数缓存与复用、分册规划与命名、续传表达式、限额状态、缓存完整性、配置默认值与钳制。
+- 覆盖（115 例）：HTML 解析（卡片/详情/话/正文图/三榜）、AES 解密、`-c` 话与页段表达式、逐目标参数解析、敏感词替换与拼音还原、帮助文案、`MW<id>` 输出格式、发布页域名解析与域名池校验、话页数缓存与复用、详情页 jmv 版式/总页数/空作者空标签/错误分级、`mwv`/`mwlist` ID 归一化与封面开关、`mws` 页码严格校验/中间提示/清翻页会话/最后一页/敏感词占位/错误分级、`mwrank` 中间提示/严格页码/重复参数/超页/错误分级/翻页路由、话列表 jmlist 版式与 QQ 违规检测、`chapter_list` 直接发送、翻页 `total_pages`、分册规划与命名、续传表达式、限额状态、缓存完整性、配置默认值与钳制。
 - 端到端（真站点 + ChatUI）仍按 `docs/测试流程.md` 手工跑。
 
 ## 数据目录

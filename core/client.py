@@ -17,7 +17,7 @@ import aiohttp
 from astrbot.api import logger
 
 from . import parsing
-from .config import PluginSettings
+from .config import DEFAULT_DOMAIN, PluginSettings
 from .crypto import decrypt_image
 from .models import Chapter, Comic
 
@@ -43,7 +43,7 @@ class ManwaClient:
         self.settings = settings
         self._session: aiohttp.ClientSession | None = None
         self._session_lock = asyncio.Lock()
-        self.current_domain = settings.domains[0] if settings.domains else settings.domain
+        self.current_domain = settings.domains[0] if settings.domains else DEFAULT_DOMAIN
         # 发布页发现且通过内容校验的域名（由 DomainService 注入并持久化）
         self.dynamic_hosts: list[str] = []
         self._rank_cache: tuple[float, list[dict]] | None = None
@@ -92,15 +92,6 @@ class ManwaClient:
             url = "https:" + url
         elif not url.startswith("http"):
             url = f"https://{self.current_domain}/" + url.lstrip("/")
-
-        host_override = (self.settings.img_host or "").strip().rstrip("/")
-        if host_override and "/static/upload" in url:
-            if not host_override.startswith("http"):
-                host_override = "https://" + host_override
-            from urllib.parse import urlsplit
-
-            parts = urlsplit(url)
-            return f"{host_override}{parts.path}" + (f"?{parts.query}" if parts.query else "")
         return url
 
     def set_dynamic_hosts(self, hosts) -> None:
@@ -125,7 +116,7 @@ class ManwaClient:
     def _domain_order(self) -> list[str]:
         domains = self.domain_list()
         if not domains:
-            return [self.settings.domain]
+            return [self.current_domain] if self.current_domain else []
         if self.current_domain in domains:
             index = domains.index(self.current_domain)
             return domains[index:] + domains[:index]
@@ -312,10 +303,17 @@ class ManwaClient:
         ]
 
     async def search(self, keyword: str, page: int = 1) -> list[Comic]:
+        comics, _has_next = await self.search_page(keyword, page)
+        return comics
+
+    async def search_page(self, keyword: str, page: int = 1) -> tuple[list[Comic], bool]:
+        """搜索页：返回结果和站点分页控件的“还有下一页”。"""
         from urllib.parse import quote
 
         html = await self.fetch(f"/search?keyword={quote(keyword)}&page={int(page)}")
-        return self._cards_to_comics(parsing.parse_cards(html))
+        comics = self._cards_to_comics(parsing.parse_cards(html))
+        has_next = bool(parsing.parse_pagination(html).get("has_next"))
+        return comics, has_next
 
     async def browse(
         self,
@@ -326,6 +324,25 @@ class ManwaClient:
         sort: str = "-1",
         page: int = 1,
     ) -> list[Comic]:
+        comics, _has_next = await self.browse_page(
+            tag=tag,
+            gender=gender,
+            area=area,
+            end=end,
+            sort=sort,
+            page=page,
+        )
+        return comics
+
+    async def browse_page(
+        self,
+        tag: str = "",
+        gender: str = "-1",
+        area: str = "",
+        end: str = "",
+        sort: str = "-1",
+        page: int = 1,
+    ) -> tuple[list[Comic], bool]:
         from urllib.parse import quote
 
         path = (
@@ -333,7 +350,9 @@ class ManwaClient:
             f"&area={area or ''}&end={end or ''}&sort={sort or '-1'}&page={int(page)}"
         )
         html = await self.fetch(path)
-        return self._cards_to_comics(parsing.parse_cards(html))
+        comics = self._cards_to_comics(parsing.parse_cards(html))
+        has_next = bool(parsing.parse_pagination(html).get("has_next"))
+        return comics, has_next
 
     # ---------------- 详情 ----------------
     async def detail(self, book_id: str) -> Comic:
@@ -491,3 +510,35 @@ class ManwaClient:
                 await asyncio.sleep(self.settings.download_retry_interval)
         logger.warning(f"图片下载失败 {url}: {last_error}")
         raise ManwaError(f"图片下载失败：{last_error}")
+
+    async def download_static(self, url: str, dest: Path) -> Path:
+        """封面/静态图下载：不做过 AES 解密，重试 + .part 原子落盘。"""
+        dest = Path(dest)
+        if dest.exists() and dest.stat().st_size > 64:
+            return dest
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        session = await self._ensure_session()
+        proxy = None
+        if self.settings.use_proxy and self.settings.proxy_url:
+            if not self.settings.proxy_url.lower().startswith("socks"):
+                proxy = self.settings.proxy_url
+        last_error: Exception | None = None
+        for _attempt in range(self.settings.download_retry_times):
+            try:
+                async with session.get(
+                    url, headers=self._headers(), proxy=proxy
+                ) as resp:
+                    if resp.status != 200:
+                        raise ManwaError(f"HTTP {resp.status}")
+                    data = await resp.read()
+                    if len(data) < 64:
+                        raise ManwaError(f"文件过小 {len(data)}B")
+                    temp = dest.with_suffix(dest.suffix + ".part")
+                    temp.write_bytes(data)
+                    temp.replace(dest)
+                    return dest
+            except Exception as exc:
+                last_error = exc
+                await asyncio.sleep(self.settings.download_retry_interval)
+        logger.warning(f"静态文件下载失败 {url}: {last_error}")
+        raise ManwaError(f"静态文件下载失败：{last_error}")
