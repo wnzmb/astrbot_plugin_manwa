@@ -29,6 +29,7 @@ class CacheService:
     def save_meta(self, comic) -> None:
         path = self.meta_path(comic.id)
         path.parent.mkdir(parents=True, exist_ok=True)
+        existing = self.load_meta(comic.id) or {}
         payload = {
             "id": comic.id,
             "title": comic.title,
@@ -43,10 +44,20 @@ class CacheService:
                 {"id": chapter.id, "index": chapter.index, "title": chapter.title}
                 for chapter in comic.chapters
             ],
+            # 话页数缓存（服务端总页数），判断半成品缓存时不需要再请求详情
+            "chapter_pages": existing.get("chapter_pages", {}),
         }
         temp = path.with_suffix(".tmp")
         temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         temp.replace(path)
+
+    def chapter_page_count(self, book_id: str, chapter_id: str) -> int:
+        data = self.load_meta(book_id) or {}
+        item = (data.get("chapter_pages") or {}).get(str(chapter_id)) or {}
+        try:
+            return int(item.get("page_count") or 0)
+        except (TypeError, ValueError):
+            return 0
 
     def load_meta(self, book_id: str) -> dict | None:
         path = self.meta_path(book_id)
@@ -56,6 +67,20 @@ class CacheService:
             return json.loads(path.read_text(encoding="utf-8"))
         except Exception:
             return None
+
+    def set_chapter_page_count(self, book_id: str, chapter_id: str, index: int,
+                               page_count: int) -> None:
+        path = self.meta_path(book_id)
+        data = self.load_meta(book_id) or {"id": str(book_id), "chapters": []}
+        pages = data.setdefault("chapter_pages", {})
+        pages[str(chapter_id)] = {
+            "index": int(index),
+            "page_count": int(page_count),
+        }
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp.replace(path)
 
     @staticmethod
     def images(chapter_dir: Path) -> list[Path]:
@@ -67,6 +92,43 @@ class CacheService:
             if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES
         ]
         return sorted(files, key=lambda path: path.name)
+
+    def chapter_image_paths(self, book_id: str, chapter_id: str, index: int) -> list[Path]:
+        return self.images(self.chapter_dir(book_id, chapter_id, index))
+
+    def comic_has_images(self, book_id: str) -> bool:
+        folder = self.comic_dir(book_id)
+        if not folder.exists():
+            return False
+        return any(
+            path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES
+            for path in folder.rglob("*")
+        )
+
+    def chapter_complete(self, book_id: str, chapter_id: str, index: int,
+                        max_page: int | None = None) -> bool:
+        """章节缓存是否够用。
+
+        expected 取 metadata 里记录的服务端页数；未知时只要缓存非空就算完整
+        （和 jmcomic 一致）。max_page 用于页段请求：只缓存了 1..N 的前缀。
+        """
+        files = self.chapter_image_paths(book_id, chapter_id, index)
+        actual = len(files)
+        if actual <= 0:
+            return False
+        expected = self.chapter_page_count(book_id, chapter_id)
+        if max_page:
+            target = min(int(max_page), expected) if expected > 0 else int(max_page)
+            return actual >= target
+        if expected <= 0:
+            return True
+        return actual >= expected
+
+    def comic_cache_complete(self, comic, chapters) -> bool:
+        return all(
+            self.chapter_complete(comic.id, chapter.id, chapter.index)
+            for chapter in (chapters or [])
+        )
 
     def chapter_cached(self, book_id: str, chapter_id: str, index: int) -> bool:
         return len(self.images(self.chapter_dir(book_id, chapter_id, index))) > 0

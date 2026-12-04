@@ -109,6 +109,28 @@ class ManwaClient:
             return domains[index:] + domains[:index]
         return domains
 
+    def failover_domain(self) -> bool:
+        """把当前域名切到下一个可用候选；没有别的候选时返回 False。
+
+        下载重试里用：图片连续失败时切一个源站再试，和 jmcomic 的
+        `failover_domain` 行为一致（只切域名，不清缓存）。
+        """
+        domains = self.settings.domains
+        if len(domains) <= 1:
+            return False
+        order = self._domain_order()
+        if self.current_domain not in order:
+            self.current_domain = order[0]
+            return True
+        index = order.index(self.current_domain)
+        candidates = order[index + 1:] + order[:index]
+        candidates = [item for item in candidates if item != self.current_domain]
+        if not candidates:
+            return False
+        self.current_domain = candidates[0]
+        logger.warning(f"下载失败，切换域名重试：{self.current_domain}")
+        return True
+
     # ---------------- 请求 ----------------
     async def fetch(self, path: str, referer: str | None = None) -> str:
         """按域名顺序重试 GET，返回页面 HTML。"""

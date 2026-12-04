@@ -9,7 +9,8 @@ from dataclasses import dataclass, field
 class PluginState:
     page_sessions: dict = field(default_factory=dict)
     download_tasks: dict = field(default_factory=dict)
-    progress: dict = field(default_factory=dict)  # user_id -> {book_id, done, total, title}
+    active_downloads: dict = field(default_factory=dict)  # user_id -> 任务进度快照
+    progress: dict = field(default_factory=dict)  # 兼容旧字段
     subscribe_task: asyncio.Task | None = None
     locks: dict = field(default_factory=dict)
 

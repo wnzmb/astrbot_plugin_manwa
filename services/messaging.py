@@ -33,3 +33,19 @@ class MessagingService:
             components.append(Comp.Plain(note))
         components.append(Comp.File(file=str(path), name=path.name))
         return self.chain(event, components)
+
+    @staticmethod
+    def is_qq_official(event) -> bool:
+        try:
+            return event.get_platform_name() == "qq_official"
+        except Exception:
+            return False
+
+    def message_budget(self, event):
+        """QQ 官方单聊 4 条、群聊 5 条；其他平台不限制。"""
+        if not self.is_qq_official(event):
+            return None
+        try:
+            return 5 if str(event.get_group_id() or "") else 4
+        except Exception:
+            return 4

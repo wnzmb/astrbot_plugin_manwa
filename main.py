@@ -26,6 +26,7 @@ from .services.history import HistoryService
 from .services.messaging import MessagingService
 from .services.packaging import PackagingService
 from .services.pagination import PageSessionService
+from .services.progress import ActiveDownloadService
 from .services.quota import QuotaService
 from .services.subscriptions import SubscriptionService
 from .services.text import TextService
@@ -47,6 +48,7 @@ class ManwaPlugin(Star):
         self.client = ManwaClient(settings)
         self.access = AccessService(settings)
         self.pagination = PageSessionService(settings, self.state)
+        self.progress = ActiveDownloadService(self.state)
         self.cache = CacheService(settings)
         self.text = TextService(settings)
         self.catalog = CatalogService(settings, self.client, self.text)
@@ -74,6 +76,7 @@ class ManwaPlugin(Star):
             self.download,
             self.packaging,
             self.state,
+            self.progress,
             self.messaging,
             self.history,
             self.quota,
@@ -183,7 +186,7 @@ class ManwaPlugin(Star):
     # ========== /mwcat 分类 ==========
     @filter.command("mwcat")
     async def mw_category(self, event: AstrMessageEvent):
-        """分类浏览，用法：/mwcat [标签] [页码] [--gender X --area X --end X --sort X]"""
+        """分类浏览，用法：/mwcat [标签] [页码] [-gender X -area X -end X -sort X]"""
         async for message in self.library.category(event):
             yield message
 
@@ -250,4 +253,5 @@ class ManwaPlugin(Star):
             await self.client.close()
         except Exception:
             pass
+
 

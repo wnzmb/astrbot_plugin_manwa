@@ -1,7 +1,17 @@
-"""打包：webp→JPEG 转换、PDF 按页分册、ZIP 按话数+页数合并。"""
+"""产物打包：PDF 合成（封面/元数据/按页分册）、ZIP（按话+页数合并）、命名与复用。
+
+对齐 jmcomic 的 `services/packaging.py`：
+- 输出文件比源图片新时直接复用（重复执行命令不再重新打包）；
+- PDF 首页是信息封面，并写入标题/作者/主题/关键词元数据；
+- PDF 以页段为单位分册：整章优先，单章超限按页切；
+- ZIP 内每话一个目录，页段目录带 `_p起始-结束`；
+- 文件名：单话 `MW{书号}_P{话:03d}`，多话 `MW{书号}_P031-P035`，
+  页段追加 `_p031-050`，不连续话用 `P031,P035`。
+"""
 
 from __future__ import annotations
 
+import re
 import time
 import zipfile
 from pathlib import Path
@@ -9,19 +19,25 @@ from pathlib import Path
 from astrbot.api import logger
 
 
-def _find_cjk_font() -> str | None:
+def _find_cjk_font(size: int):
+    from PIL import ImageFont
+
     candidates = [
         r"C:\Windows\Fonts\msyh.ttc",
         r"C:\Windows\Fonts\msyhbd.ttc",
         r"C:\Windows\Fonts\simhei.ttf",
         r"C:\Windows\Fonts\simsun.ttc",
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
         "/System/Library/Fonts/PingFang.ttc",
     ]
     for path in candidates:
-        if Path(path).exists():
-            return path
+        try:
+            if Path(path).is_file():
+                return ImageFont.truetype(path, size)
+        except Exception:
+            continue
     return None
 
 
@@ -30,7 +46,27 @@ class PackagingService:
         self.settings = settings
         self.cache = cache
 
-    # ---------------- 公共 ----------------
+    # ---------------- 通用 ----------------
+    @staticmethod
+    def output_fresh(output: Path, source_dirs=None) -> bool:
+        """输出存在且不比源图片/元数据旧时直接复用。"""
+        output = Path(output)
+        if not output.exists():
+            return False
+        if not source_dirs:
+            return True
+        try:
+            out_mtime = output.stat().st_mtime
+            for source in source_dirs:
+                path = Path(source)
+                files = [path] if path.is_file() else path.rglob("*")
+                for item in files:
+                    if item.is_file() and item.stat().st_mtime > out_mtime:
+                        return False
+            return True
+        except Exception:
+            return False
+
     def _temp_dir(self, kind: str) -> Path:
         path = self.settings.zip_dir / f".tmp_{kind}_{int(time.time() * 1000)}"
         path.mkdir(parents=True, exist_ok=True)
@@ -54,157 +90,232 @@ class PackagingService:
             image.save(target, "JPEG", quality=self.settings.jpeg_quality, optimize=True)
         return target
 
-    def _info_page(self, comic, label: str, temp: Path) -> Path | None:
-        font_path = _find_cjk_font()
-        if not font_path or not self.settings.include_info_page:
-            return None
-        try:
-            from PIL import Image, ImageDraw, ImageFont
-
-            width, height = 1240, 1754
-            canvas = Image.new("RGB", (width, height), "#f7f5f0")
-            draw = ImageDraw.Draw(canvas)
-            title_font = ImageFont.truetype(font_path, 64)
-            body_font = ImageFont.truetype(font_path, 40)
-            y = 220
-            draw.text((100, y), comic.title[:22], fill="#1a1a1a", font=title_font)
-            y += 130
-            lines = [
-                f"作者：{comic.author or '未知'}",
-                f"状态：{comic.status or '未知'}",
-                f"范围：{label}",
-                f"话数：{comic.chapter_count}",
-                f"来源：MW{comic.id}",
-                f"更新：{comic.update_time or '未知'}",
-            ]
-            for line in lines:
-                draw.text((100, y), line, fill="#333333", font=body_font)
-                y += 74
-            if comic.description:
-                y += 30
-                desc = comic.description[:120]
-                draw.text((100, y), desc, fill="#555555", font=body_font)
-            target = temp / "info.jpg"
-            canvas.save(target, "JPEG", quality=90)
-            return target
-        except Exception as exc:
-            logger.debug(f"生成 PDF 信息页失败，已跳过：{exc}")
-            return None
-
-    # ---------------- PDF ----------------
-    def build_pdf(self, comic, items: list[dict]) -> list[Path]:
-        """items: [{chapter, files, label}]，已按页段裁好。"""
-        pages: list[tuple] = []
-        for item in items:
-            for file in item["files"]:
-                pages.append((item["chapter"], file))
-        if not pages:
-            raise ValueError("没有可打包的图片")
-
-        temp = self._temp_dir("pdf")
-        outputs: list[Path] = []
-        try:
-            jpgs = [self._to_jpeg(path, index, temp) for index, (_chapter, path) in enumerate(pages)]
-            limit = max(10, self.settings.pdf_page_limit)
-            volume_count = (len(jpgs) + limit - 1) // limit
-            for volume_index in range(volume_count):
-                start = volume_index * limit
-                end = min(start + limit, len(jpgs))
-                first_chapter = pages[start][0]
-                last_chapter = pages[end - 1][0]
-                label = f"P{first_chapter.index:03d}-P{last_chapter.index:03d}"
-                suffix = f"_{volume_index + 1}" if volume_count > 1 else ""
-                output = self.settings.zip_dir / f"MW{comic.id}_{label}{suffix}.pdf"
-                info = self._info_page(comic, label, temp)
-                files = list(jpgs[start:end])
-                if info is not None:
-                    files.insert(0, info)
-                self._write_pdf(files, output)
-                outputs.append(output)
-            return outputs
-        finally:
-            self._cleanup(temp)
-
-    def _write_pdf(self, files: list[Path], output: Path) -> None:
-        try:
-            import img2pdf
-
-            with open(output, "wb") as handle:
-                img2pdf.convert([str(path) for path in files], outputstream=handle)
-            return
-        except ImportError:
-            pass
-        except Exception as exc:
-            logger.debug(f"img2pdf 失败，回退 Pillow：{exc}")
-
-        from PIL import Image
-
-        opened = []
-        try:
-            for path in files:
-                opened.append(Image.open(path).convert("RGB"))
-            first, rest = opened[0], opened[1:]
-            first.save(output, "PDF", save_all=True, append_images=rest, resolution=150)
-        finally:
-            for image in opened:
-                try:
-                    image.close()
-                except Exception:
-                    pass
-
-    # ---------------- ZIP ----------------
-    def build_zip(self, comic, items: list[dict]) -> list[Path]:
-        """items: [{chapter, files, label}]，按 zip_group_size / zip_page_limit 分组。"""
-        if not items:
-            raise ValueError("没有可打包的图片")
-
-        groups: list[list[dict]] = []
-        current: list[dict] = []
-        pages = 0
-        for item in items:
-            count = len(item["files"])
-            reached_pages = (
-                self.settings.zip_page_limit > 0
-                and pages + count > self.settings.zip_page_limit
-            )
-            if current and (
-                len(current) >= self.settings.zip_group_size or reached_pages
-            ):
-                groups.append(current)
-                current = []
-                pages = 0
-            current.append(item)
-            pages += count
-        if current:
-            groups.append(current)
-
-        outputs: list[Path] = []
-        for group in groups:
-            first = group[0]["chapter"]
-            last = group[-1]["chapter"]
-            label = f"P{first.index:03d}-P{last.index:03d}"
-            output = self.settings.zip_dir / f"MW{comic.id}_{label}.zip"
-            with zipfile.ZipFile(output, "w", zipfile.ZIP_STORED) as archive:
-                if self.settings.include_info_page:
-                    text = (
-                        f"标题：{comic.title}\n"
-                        f"作者：{comic.author}\n"
-                        f"书号：{comic.id}\n"
-                        f"范围：{label}\n"
-                        f"更新时间：{comic.update_time}\n"
-                    )
-                    archive.writestr("漫画信息.txt", text.encode("utf-8"))
-                for item in group:
-                    chapter = item["chapter"]
-                    folder = f"P{chapter.id}_第{chapter.index}话"
-                    for position, file in enumerate(item["files"], start=1):
-                        name = f"{position:03d}{file.suffix.lower()}"
-                        archive.write(file, f"{folder}/{name}")
-            outputs.append(output)
-        return outputs
-
     @staticmethod
     def _cleanup(path: Path) -> None:
         import shutil
 
         shutil.rmtree(path, ignore_errors=True)
+
+    # ---------------- 信息页 / 封面 ----------------
+    def make_cover_image(self, text: str, cover_path: Path):
+        """用系统 CJK 字体生成信息封面；找不到字体时放弃封面。"""
+        title_font = _find_cjk_font(54)
+        body_font = _find_cjk_font(30)
+        if title_font is None or body_font is None:
+            logger.warning("未找到中文字体，跳过 PDF 信息封面")
+            return None
+        try:
+            from PIL import Image, ImageDraw
+
+            width, height = 1240, 1754
+            margin = 80
+            image = Image.new("RGB", (width, height), "#f7f5f0")
+            draw = ImageDraw.Draw(image)
+            max_width = width - margin * 2
+
+            def wrap_line(line: str, font):
+                if not line:
+                    return [""]
+                result = []
+                current = ""
+                for char in line:
+                    if draw.textlength(current + char, font=font) <= max_width:
+                        current += char
+                    else:
+                        result.append(current)
+                        current = char
+                result.append(current)
+                return result
+
+            rendered = []
+            for line_index, line in enumerate(str(text).splitlines()):
+                font = title_font if line_index == 0 else body_font
+                for wrapped in wrap_line(line, font):
+                    rendered.append((wrapped, font))
+
+            y = margin
+            for line, font in rendered:
+                if y + font.size > height - margin:
+                    break
+                draw.text((margin, y), line, font=font, fill=(25, 25, 25))
+                y += font.size + (18 if font is title_font else 12)
+                if font is title_font and y < height:
+                    draw.line((margin, y - 8, width - margin, y - 8), fill=(180, 180, 180), width=2)
+                    y += 12
+
+            image.save(cover_path, "JPEG", quality=92)
+            return cover_path
+        except Exception as exc:
+            logger.warning(f"生成 PDF 封面失败：{exc}")
+            return None
+
+    def info_text(self, comic, entries) -> str:
+        """PDF 封面 / ZIP 内 漫画信息.txt 的文本。"""
+        first, last = entries[0][0], entries[-1][0]
+        label = (
+            f"P{first.index:03d}"
+            if first.index == last.index
+            else f"P{first.index:03d}-P{last.index:03d}"
+        )
+        if first.partial:
+            label += f"（第{first.start}-{first.end}页）"
+        return (
+            f"{comic.title}\n"
+            f"作者：{comic.author or '未知'}\n"
+            f"状态：{comic.status or '未知'}\n"
+            f"范围：{label}\n"
+            f"话数：{comic.chapter_count}\n"
+            f"来源：MW{comic.id}\n"
+            f"更新：{comic.update_time or '未知'}\n"
+        )
+
+    # ---------------- PDF ----------------
+    def build_pdf(self, entries, output_path: Path, comic,
+                  source_dirs=None, metadata=None, cover_text=None):
+        """把 [(unit, folder, images)] 合成一个 PDF；无可用图片返回 None。"""
+        if source_dirs and self.output_fresh(output_path, source_dirs):
+            return output_path
+        pages = [image for _unit, _folder, images in entries for image in images]
+        if not pages:
+            return None
+
+        temp = self._temp_dir("pdf")
+        cover_path = None
+        try:
+            jpgs = [self._to_jpeg(path, index, temp) for index, path in enumerate(pages)]
+            if cover_text:
+                cover_path = temp / "cover.jpg"
+                if not self.make_cover_image(cover_text, cover_path):
+                    cover_path = None
+                if cover_path is not None:
+                    jpgs = [cover_path] + jpgs
+
+            metadata = metadata or {}
+            try:
+                import img2pdf
+            except ImportError:
+                img2pdf = None
+            if img2pdf is not None:
+                kwargs = {
+                    key: str(metadata[key])
+                    for key in ("title", "author", "subject", "keywords")
+                    if metadata.get(key)
+                }
+                try:
+                    with output_path.open("wb") as handle:
+                        img2pdf.convert([str(path) for path in jpgs], outputstream=handle, **kwargs)
+                    return output_path
+                except TypeError:
+                    output_path.write_bytes(
+                        img2pdf.convert([str(path) for path in jpgs], **kwargs)
+                    )
+                    return output_path
+                except Exception as exc:
+                    logger.warning(f"img2pdf 合成失败，回退 Pillow：{exc}")
+
+            from PIL import Image
+
+            opened = []
+            try:
+                for path in jpgs:
+                    try:
+                        opened.append(Image.open(path).convert("RGB"))
+                    except Exception:
+                        continue
+                if not opened:
+                    return None
+                first, rest = opened[0], opened[1:]
+                first.save(output_path, "PDF", save_all=True, append_images=rest, resolution=150)
+                return output_path
+            finally:
+                for image in opened:
+                    try:
+                        image.close()
+                    except Exception:
+                        pass
+        finally:
+            self._cleanup(temp)
+
+    # ---------------- ZIP ----------------
+    def build_zip(self, entries, output_path: Path, source_dirs=None, info_text=None):
+        """entries: [(images, 压缩包内目录名或 None)]；无图片返回 None。"""
+        if source_dirs and self.output_fresh(output_path, source_dirs):
+            return output_path
+        if not any(images for images, _ in entries):
+            return None
+        with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as archive:
+            for images, arc_dir in entries:
+                for image in images:
+                    arc_name = f"{arc_dir}/{image.name}" if arc_dir else image.name
+                    archive.write(image, arc_name)
+            if info_text:
+                archive.writestr("漫画信息.txt", str(info_text).encode("utf-8"))
+        return output_path
+
+    # ---------------- 命名 ----------------
+    @staticmethod
+    def format_position_token(indexes) -> str:
+        """把话序号格式化为 P031-P035 / P031,P035,P040。"""
+        from .selection import format_index_ranges
+
+        parts = []
+        for token in format_index_ranges(indexes).split(","):
+            if not token:
+                continue
+            if "-" in token:
+                start, end = token.split("-", 1)
+                parts.append(f"P{int(start):03d}-P{int(end):03d}")
+            else:
+                parts.append(f"P{int(token):03d}")
+        return ",".join(parts) or "P000"
+
+    def chapter_file_stem(self, comic, unit) -> str:
+        """单话文件：MW{书号}_P{话:03d}。"""
+        return f"MW{comic.id}_P{unit.index:03d}"
+
+    def group_file_stem(self, comic, indexes) -> str:
+        """多话合并文件：MW{书号}_P031-P035 / P031,P035。"""
+        return f"MW{comic.id}_{self.format_position_token(indexes)}"
+
+    def file_stem_for_entries(self, comic, entries) -> str:
+        """按页段生成文件名；页段后缀 _p起始-结束，话序号用 P。"""
+        if len(entries) == 1:
+            unit = entries[0][0]
+            stem = self.chapter_file_stem(comic, unit)
+            if unit.partial:
+                stem += f"_p{unit.start:03d}-{unit.end:03d}"
+            return stem
+
+        indexes = {unit.index for unit, _folder, _images in entries}
+        if len(indexes) == 1:
+            stem = self.chapter_file_stem(comic, entries[0][0])
+            for unit, _folder, _images in entries:
+                if unit.partial:
+                    stem += f"_p{unit.start:03d}-{unit.end:03d}"
+            return stem
+
+        stem = self.group_file_stem(comic, indexes)
+        partials = [unit for unit, _folder, _images in entries if unit.partial]
+        if len(partials) == 1:
+            unit = partials[0]
+            stem += f"_p{unit.start:03d}-{unit.end:03d}"
+        else:
+            for unit, _folder, _images in entries:
+                if unit.partial:
+                    stem += f"_P{unit.index:03d}p{unit.start:03d}-{unit.end:03d}"
+        return stem
+
+    @staticmethod
+    def zip_arc_dir(unit) -> str:
+        """ZIP 内话目录：P{章节id}_第{话序号}话（页段再加 _p起始-结束）。"""
+        arc_dir = f"P{unit.chapter.id}_第{unit.index}话"
+        if unit.partial:
+            arc_dir += f"_p{unit.start:03d}-{unit.end:03d}"
+        return arc_dir
+
+    @staticmethod
+    def safe_stem(stem: str, limit: int = 120) -> str:
+        """Windows 文件名兜底：去掉非法字符并限长。"""
+        cleaned = re.sub(r'[\\/:*?"<>|]+', "_", stem).strip(" .")
+        return cleaned[:limit] or "MW"
+
