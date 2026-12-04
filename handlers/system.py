@@ -2,35 +2,68 @@
 
 from astrbot.api.event import AstrMessageEvent
 
-HELP_TEXT = """📖 漫蛙插件命令（v0.1.3）
 
-【找漫画】
-/mws <关键词> [页码]     全站搜索（标题/作者/标签）
-/mwt <标签> [页码]       按标签浏览
-/mwcat                   分类浏览，支持受众/地区/状态/排序
-  例：/mwcat 韩漫 --area 韩漫 --sort 收藏
-/mwrand [标签]           随机抽一本
-/mwd <书号>              看详情
-/mwlist <书号> [页码]    看话列表
+def build_help(settings) -> str:
+    page_turn = (
+        f"💡 {settings.page_turn_timeout} 秒内直接发「下一页/下页」也能翻页\n"
+        if settings.page_turn_keyword_enabled
+        else "💡 纯文本翻页已关闭，请用 /mwnext\n"
+    )
+    max_batch = int(getattr(settings, "max_batch_targets", 0) or 0)
+    batch_hint = f"（每批最多 {max_batch} 个）" if max_batch > 0 else ""
+    return (
+        f"📖 漫蛙插件 帮助 v0.1.4\n"
+        "━━━━━━━━━━━━━━━\n"
+        "🔍 搜索：\n"
+        "  /mws <关键词> [页码]              全站搜索\n"
+        "  /mwt <标签> [页码]                按标签浏览\n"
+        "  /mwcat [标签] [页码] [选项]        分类浏览\n"
+        "    选项：--gender <受众> --area <地区> --end <状态> --sort <排序>\n"
+        "  /mwrand [标签]                    随机抽一本\n"
+        "━━━━━━━━━━━━━━━\n"
+        "📖 详情：\n"
+        "  /mwv <漫画ID>                     查详情（标签/简介/话列表）\n"
+        "  /mwlist <漫画ID> [页码]           只看话列表\n"
+        "  /mwd 与 /mwv 等价（旧写法保留）\n"
+        "━━━━━━━━━━━━━━━\n"
+        "⬇️ 下载：\n"
+        f"  /mw <漫画ID|章节ID> [-c <话>] [-latest <N>]     下载 PDF（每 {settings.pdf_page_limit} 页一册）\n"
+        f"  /mwzip <漫画ID|章节ID> [-c <话>] [-latest <N>]  下载 ZIP（{settings.zip_group_size} 话/册，{settings.zip_page_limit} 页上限）\n"
+        "  /mw <id> -c 1-5                   第 1-5 话\n"
+        "  /mw <id> -c 1,3,5                 指定话\n"
+        "  /mw <id> -c 5:201-                第 5 话从 201 页续传\n"
+        "  /mw <id> -c 5:201-400             第 5 话第 201-400 页\n"
+        "  /mw <id> -latest 5                最新 5 话\n"
+        f"  /mw id1,id2,id3                   批量下载{batch_hint}\n"
+        "  /mwnow [-all]                     看下载进度（-all 管理员看全部）\n"
+        "  /mwstop [-all]                    停止下载（-all 管理员停全部）\n"
+        "━━━━━━━━━━━━━━━\n"
+        "🔔 订阅：\n"
+        "  /mwsub <漫画ID>                   订阅更新\n"
+        "  /mwsub list                       查看当前会话订阅\n"
+        "  /mwsub del <漫画ID>               取消订阅\n"
+        "━━━━━━━━━━━━━━━\n"
+        "📊 其他：\n"
+        "  /mwhis [页码|clear]               下载历史\n"
+        "  /mwdomain                         查域名（含发布页最新域名）\n"
+        "  /mwupdate                         查看更新日志\n"
+        "  /mwhelp                           本帮助\n"
+        "━━━━━━━━━━━━━━━\n"
+        "📝 ID 写法：结果里的 [MW552481] 只填数字 552481\n"
+        f"{page_turn}"
+        "📦 下载会缓存原图，重复下载直接复用"
+    )
 
-【下载】
-/mw <书号|章节号> [-c 话] [-latest N]     下载为 PDF
-/mwzip <书号|章节号> [-c 话] [-latest N]  下载为 ZIP
-  -c 写法：1-5 / 1,3,5 / 5:201- / 5:201-400
-  -latest 5：最新 5 话
-/mwnow                   看自己的下载进度
-/mwstop                  停止自己的下载
 
-【其它】
-/mwsub <书号>            订阅更新（del 取消 / list 查看）
-/mwhis [页码|clear]      下载历史
-/mwdomain                域名连通性检测
-/mwhelp                  本帮助
 
-翻页：列表底部会给出下一条命令，也可以直接发「下一页」。
-下载范围：/mw 只支持标 ✅ 的能力，签到/收藏/评论暂不支持。"""
 
 CHANGELOG = """📝 更新日志
+
+v0.1.4
+· 详情命令改为 /mwv（和 jmcomic 的 jmv 对齐），/mwd 保留为别名
+· 帮助重写：必选参数用 <尖括号>、可选参数用 [方括号]，/mw 和 /mwhelp 都输出完整帮助
+· 所有 ID 统一显示为 MW{数字}（详情/话列表/搜索结果/历史/订阅/下载提示）
+· /mwdomain 会去官方发布页抓当前域名池，和配置里的域名一起做连通性检测
 
 v0.1.3
 · 修复 `/mwsub <书号> del` 词序写反时变成重复订阅的问题，现在会正常取消
@@ -65,7 +98,7 @@ class SystemHandler:
         self.messaging = messaging
 
     async def help(self, event: AstrMessageEvent):
-        yield self.messaging.plain(event, HELP_TEXT)
+        yield self.messaging.plain(event, build_help(self.settings))
 
     async def changelog(self, event: AstrMessageEvent):
         yield self.messaging.plain(event, CHANGELOG)

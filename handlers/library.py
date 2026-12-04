@@ -141,9 +141,9 @@ class LibraryHandler:
         lines = [f"🗂️ 下载历史 第 {page}/{total_pages} 页 · 共 {len(items)} 条"]
         for item in chunk:
             lines.append(
-                f"· {item.get('time', '')} 《{item.get('title', '')}》"
+                f"· {item.get('time', '')} [MW{item.get('id', '')}] 《{item.get('title', '')}》"
                 f"  {item.get('chapters', 0)} 话 / {item.get('pages', 0)} 页 / "
-                f"{item.get('size_mb', 0)}MB  ·  /book/{item.get('id', '')}"
+                f"{item.get('size_mb', 0)}MB"
             )
         if page < total_pages:
             lines.append("")
@@ -160,17 +160,50 @@ class LibraryHandler:
         if not self.access.check_permission(event):
             yield self.messaging.plain(event, self.access.permission_denied_text(event))
             return
-        lines = ["🌐 域名连通性检测（按当前顺序重试）："]
-        ok_any = False
-        for domain in self.settings.domains:
-            ok, detail = await self.client.ping(domain)
-            mark = "✅" if ok else "❌"
-            if ok:
-                ok_any = True
-            lines.append(f"{mark} {domain}  {detail}")
+        lines = ["🌐 域名检测"]
+        notes: list[str] = []
+        discovered: list[str] = []
+        if self.client is not None:
+            try:
+                discovered, notes = await self.client.discover_domains()
+            except Exception as exc:
+                notes = [f"发布页读取失败（{type(exc).__name__}）"]
+
+        def probe_block(title: str, domains: list[str]) -> bool:
+            ok_any = False
+            if not domains:
+                return ok_any
+            lines.append("")
+            lines.append(title)
+            for domain in domains:
+                ok, detail = probe_results.get(domain, (False, "未检测"))
+                if ok:
+                    ok_any = True
+                lines.append(f"{'✅' if ok else '❌'} {domain}  {detail}")
+            return ok_any
+
+        probe_results: dict[str, tuple[bool, str]] = {}
+        targets = []
+        for domain in discovered + list(self.settings.domains):
+            if domain not in targets:
+                targets.append(domain)
+        for domain in targets:
+            probe_results[domain] = await self.client.ping(domain)
+
+        if notes:
+            lines.append("📡 " + "；".join(notes))
+
+        ok_configured = probe_block("⚙️ 配置里的域名：", list(self.settings.domains))
+        new_ones = [domain for domain in discovered if domain not in self.settings.domains]
+        ok_new = probe_block("📢 发布页给出的域名：", new_ones)
+
         lines.append("")
-        if ok_any:
-            lines.append("改域名：在插件配置 domain 里填可用的那个，保存后重启插件。")
+        if ok_new:
+            best = next(domain for domain in new_ones if probe_results[domain][0])
+            lines.append(f"👉 发布页有可用域名，建议把配置 domain 改成 {best}，保存后重启插件。")
+        elif ok_configured:
+            lines.append("✅ 配置里的域名可用，无需改动。")
         else:
-            lines.append("⚠️ 全部不可用：多半是站点换域名或网络被墙，先手动打开站内地址确认。")
+            lines.append("⚠️ 全部不可用：多半是站点整体换域名或网络被墙，先手动打开发布页确认。")
+        lines.append("发布页：https://fuwbp.cc/mw666 ｜ https://mwmissing1.cc")
         yield self.messaging.plain(event, "\n".join(lines))

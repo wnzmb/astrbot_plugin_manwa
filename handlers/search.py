@@ -119,7 +119,7 @@ class SearchHandler:
             text = "🎲 抽到了！\n\n" + self.catalog.format_detail(detail)
         except Exception:
             text = (
-                f"🎲 抽到了！\n\n📖 {comic.title}\n🆔 /book/{comic.id}\n\n"
-                f"发 /mwd {comic.id} 看详情"
+                f"🎲 抽到了！\n\n📖 {comic.title}\n🆔 MW{comic.id}\n\n"
+                f"发 /mwv {comic.id} 看详情"
             )
         yield self.messaging.plain(event, text)

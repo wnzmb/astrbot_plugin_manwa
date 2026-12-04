@@ -74,7 +74,7 @@ class PackagingService:
                 f"状态：{comic.status or '未知'}",
                 f"范围：{label}",
                 f"话数：{comic.chapter_count}",
-                f"来源：/book/{comic.id}",
+                f"来源：MW{comic.id}",
                 f"更新：{comic.update_time or '未知'}",
             ]
             for line in lines:

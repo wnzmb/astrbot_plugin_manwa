@@ -151,6 +151,82 @@ class ManwaClient:
         except Exception as exc:
             return False, f"{type(exc).__name__}: {exc}"
 
+    # ---------------- 发布页发现域名 ----------------
+    async def _fetch_url(self, url: str, timeout: int = 15) -> str:
+        session = await self._ensure_session()
+        proxy = None
+        if self.settings.use_proxy and self.settings.proxy_url:
+            if not self.settings.proxy_url.lower().startswith("socks"):
+                proxy = self.settings.proxy_url
+        async with session.get(
+            url,
+            headers={"User-Agent": UA, "Accept-Language": "zh-CN,zh;q=0.9"},
+            proxy=proxy,
+            timeout=aiohttp.ClientTimeout(total=timeout),
+        ) as resp:
+            if resp.status != 200:
+                raise ManwaError(f"HTTP {resp.status}")
+            return await resp.text(errors="ignore")
+
+    async def discover_domains(self) -> tuple[list[str], list[str]]:
+        """从官方发布页抓当前域名池（站点没有 API，只能读页面）。
+
+        主来源：备用跳转页 fuwbp.cc/mw666，页面里把候选域名 base64 塞在 atob() 中；
+        兜底：走失页 mwmissing1.cc 的外链（永久地址/APP 页）。
+        返回 (候选域名列表, 抓取过程说明)。
+        """
+        import base64
+        import json
+        from urllib.parse import urlsplit
+
+        domains: list[str] = []
+        notes: list[str] = []
+
+        def add(host: str):
+            host = (host or "").strip().lower()
+            for prefix in ("www.",):
+                if host.startswith(prefix):
+                    host = host[len(prefix):]
+            if not host or host in domains:
+                return
+            if not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", host):
+                return
+            if "cloudfront" in host or "gmail" in host:
+                return
+            domains.append(host)
+
+        try:
+            html = await self._fetch_url("https://fuwbp.cc/mw666")
+            pool: list[str] = []
+            for match in re.finditer(r"atob\('([A-Za-z0-9+/=]+)'\)", html):
+                try:
+                    raw = base64.b64decode(match.group(1)).decode("utf-8", "ignore")
+                    values = json.loads(raw)
+                except Exception:
+                    continue
+                for value in values if isinstance(values, list) else []:
+                    host = urlsplit(str(value)).hostname or ""
+                    if host:
+                        pool.append(host)
+            for host in pool:
+                add(host)
+            notes.append(f"发布页 fuwbp.cc/mw666：{len(pool)} 个候选")
+        except Exception as exc:
+            notes.append(f"发布页读取失败（{type(exc).__name__}）")
+
+        if not domains:
+            try:
+                html = await self._fetch_url("https://mwmissing1.cc/")
+                hosts = re.findall(r'href="https?://([^/"]+)/?', html)
+                for host in hosts:
+                    if "manwa" in host or host.endswith(".me") or host.endswith(".cc"):
+                        add(host)
+                notes.append(f"走失页：{len(domains)} 个候选")
+            except Exception as exc:
+                notes.append(f"走失页读取失败（{type(exc).__name__}）")
+
+        return domains, notes
+
     # ---------------- 列表 ----------------
     def _cards_to_comics(self, cards: list[dict]) -> list[Comic]:
         return [

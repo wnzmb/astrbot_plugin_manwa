@@ -69,11 +69,11 @@ class SubscriptionService:
         lines = ["🔔 当前会话订阅："]
         for book_id, info in books.items():
             lines.append(
-                f"· {self.text.safe_text(info.get('title', ''))}  /book/{book_id}"
+                f"· [MW{book_id}] {self.text.safe_text(info.get('title', ''))}"
                 f"  （{len(info.get('ids', []))} 话，更新于 {info.get('update_time') or '未知'}）"
             )
         lines.append("")
-        lines.append("取消：/mwsub del <书号>")
+        lines.append("取消：/mwsub del <漫画ID>")
         return "\n".join(lines)
 
     # ---------------- 后台检查 ----------------

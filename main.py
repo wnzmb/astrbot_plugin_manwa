@@ -30,7 +30,7 @@ from .services.subscriptions import SubscriptionService
 from .services.text import TextService
 
 
-@register("astrbot_plugin_manwa", "wnzmb", "漫蛙漫画下载插件（manwarp.cc）", "0.1.3")
+@register("astrbot_plugin_manwa", "wnzmb", "漫蛙漫画下载插件（manwarp.cc）", "0.1.4")
 class ManwaPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig | dict[str, Any] | None = None):
         super().__init__(context)
@@ -104,14 +104,14 @@ class ManwaPlugin(Star):
         )
 
         logger.info(
-            f"Manwa 插件初始化完成 v0.1.3，域名序: {settings.domains}，"
+            f"Manwa 插件初始化完成 v0.1.4，域名序: {settings.domains}，"
             f"代理: {'已启用' if settings.use_proxy else '直连'}"
         )
 
-    # ========== /mwd 详情 ==========
-    @filter.command("mwd")
+    # ========== /mwv（旧名 /mwd）详情 ==========
+    @filter.command("mwv", alias={"mwd"})
     async def mw_detail(self, event: AstrMessageEvent):
-        """查看漫画详情，用法：/mwd <书号>"""
+        """查看漫画详情，用法：/mwv <漫画ID>"""
         async for message in self.album.view(event):
             yield message
 

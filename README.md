@@ -15,7 +15,7 @@
 
 | 配置 | 默认 | 说明 |
 |---|---|---|
-| `domain` | `manwarp.cc` | 实测只有这个域名可连；换域名后用 `/mwdomain` 先测 |
+| `domain` | `manwarp.cc` | 主域名；换域名前先跑 `/mwdomain`（会顺带抓官方发布页里的当前域名池） |
 | `img_host` | 空 | 图片域名失效时才填，例如 `https://mmwwccffiimmgg15.cc` |
 | `storage_dir` | 空 | 留空=插件数据目录；可填绝对路径 |
 | `use_proxy` / `proxy_url` | 关 | 支持 http / socks5（socks 需 `aiohttp-socks`） |
@@ -34,17 +34,20 @@
 | `/mws <关键词> [页码]` | 全站搜索（纯数字先当书号） |
 | `/mwt <标签> [页码]` | 标签浏览 |
 | `/mwcat [标签] [页码] [--gender X --area X --end X --sort X]` | 分类浏览 |
-| `/mwd <书号>` | 详情 |
-| `/mwlist <书号> [页码]` | 话列表 |
-| `/mw <书号\|章节号> [-c 话] [-latest N]` | 下载 PDF |
-| `/mwzip <书号\|章节号> [-c 话] [-latest N]` | 下载 ZIP |
+| `/mwv <漫画ID>` | 详情（`/mwd` 为等价旧写法） |
+| `/mwlist <漫画ID> [页码]` | 话列表 |
+| `/mw <漫画ID\|章节ID> [-c 话] [-latest N]` | 下载 PDF |
+| `/mwzip <漫画ID\|章节ID> [-c 话] [-latest N]` | 下载 ZIP |
 | `/mwnow` / `/mwstop` | 进度 / 停止（管理员可加 `-all`） |
 | `/mwnext`、`下一页` | 自动翻页 |
 | `/mwrand [标签]` | 随机抽一本 |
 | `/mwhis [页码\|clear]` | 下载历史 |
-| `/mwsub <书号>` / `/mwsub list` / `/mwsub del <书号>` | 订阅更新 |
-| `/mwdomain` | 域名连通性诊断 |
-| `/mwhelp` / `/mwupdate` | 帮助 / 更新日志 |
+| `/mwsub <漫画ID>` / `/mwsub list` / `/mwsub del <漫画ID>` | 订阅更新 |
+| `/mwdomain` | 域名检测：配置域名 + 官方发布页当前域名池 |
+| `/mwhelp`、`/mw` | 帮助（两条等价，必选 `<>`、可选 `[]`） |
+| `/mwupdate` | 更新日志 |
+
+ID 统一按 `MW<数字>` 展示（如 `[MW552481]`），填命令时只写数字。
 
 `-c` 写法：`1` / `1,3,5` / `1-5` / `5:201-` / `5:201-400` / `1:1-5,1:10-15`。
 

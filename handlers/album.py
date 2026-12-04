@@ -17,7 +17,7 @@ class AlbumHandler:
             return
         args = (event.message_str or "").split()
         if len(args) < 2:
-            yield self.messaging.plain(event, "用法：/mwd <书号>\n示例：/mwd 552481")
+            yield self.messaging.plain(event, "用法：/mwv <漫画ID>\n示例：/mwv 552481")
             return
         try:
             comic = await self.catalog.detail(args[1])

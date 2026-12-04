@@ -9,6 +9,7 @@ from astrbot.api.event import AstrMessageEvent
 
 from ..core.models import Chapter, Comic
 from ..services.download import SelectionError, parse_chapter_expr
+from .system import build_help
 
 
 class DownloadHandler:
@@ -82,18 +83,8 @@ class DownloadHandler:
         args = (event.message_str or "").split()
         command = args[0] if args else "/mw"
         if len(args) < 2 or args[1].lower() == "help":
-            yield self.messaging.plain(
-                event,
-                f"用法：{command} <书号|章节号> [-c 话] [-latest N]\n"
-                "示例：\n"
-                f"  {command} 552481               整本\n"
-                f"  {command} 552481 -c 1-5        第 1-5 话\n"
-                f"  {command} 552481 -c 1,3,5      指定话\n"
-                f"  {command} 552481 -latest 5     最新 5 话\n"
-                f"  {command} 552481 -c 5:201-     第 5 话从 201 页续传\n"
-                f"  {command} 31530507             只下一个章节\n"
-                f"说明：PDF {self.settings.pdf_page_hint()}；ZIP {self.settings.zip_page_hint()}",
-            )
+            # /mw、/mw help、/mwzip help 都直接给完整帮助，和 /mwhelp 一致
+            yield self.messaging.plain(event, build_help(self.settings))
             return
 
         targets, expr, latest = self.parse_args(args)
@@ -185,7 +176,7 @@ class DownloadHandler:
         total_chapters = len(chapters)
         yield self.messaging.plain(
             event,
-            f"⬇️ 开始下载《{self.messaging.text.safe_text(comic.title)}》\n"
+            f"⬇️ 开始下载《{self.messaging.text.safe_text(comic.title)}》 [MW{comic.id}]\n"
             f"范围：P{chapters[0].index:03d} - P{chapters[-1].index:03d}，共 {total_chapters} 话\n"
             f"格式：{output_format.upper()}",
         )

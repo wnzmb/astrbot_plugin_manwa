@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import re
 
 from ..core.client import ManwaError
 from ..core.config import AREA_OPTIONS, END_OPTIONS, GENDER_OPTIONS, SORT_OPTIONS
@@ -52,17 +53,17 @@ class CatalogService:
             lines.append(note)
         lines.append("")
         for index, comic in enumerate(comics, start=1):
-            line = f"{index}. {self.text.safe_text(comic.title, self.settings.convert_title)}  ·  /book/{comic.id}"
+            line = f"{index}. [MW{comic.id}] {self.text.safe_text(comic.title, self.settings.convert_title)}"
             lines.append(line)
         lines.append("")
-        lines.append("看详情：/mwd <书号>   下载：/mw <书号>")
+        lines.append("看详情：/mwv <漫画ID>   下载：/mw <漫画ID>")
         if next_cmd:
             lines.append(f"下一页：{next_cmd}（或发「下页」）")
         return "\n".join(lines)
 
     def format_detail(self, comic) -> str:
         safe_title = self.text.safe_text(comic.title, self.settings.convert_title)
-        lines = [f"📖 {safe_title}", f"🆔 /book/{comic.id}"]
+        lines = [f"📖 {safe_title}", f"🆔 MW{comic.id}"]
         if comic.author:
             lines.append(f"✍️ 作者：{self.text.safe_text(comic.author)}")
         meta = []
@@ -98,8 +99,10 @@ class CatalogService:
         chunk = comic.chapters[start:start + per_page]
         lines = [f"📄 {self.text.safe_text(comic.title)} · 话列表 第 {page}/{total_pages} 页"]
         for chapter in chunk:
-            title = self.text.safe_text(chapter.title or f"第{chapter.index}话")
-            lines.append(f"P{chapter.index:03d} {title}  ·  /chapter/{chapter.id}")
+            raw_title = self.text.safe_text(chapter.title or "")
+            raw_title = re.sub(r"^第\s*\d+\s*话\s*", "", raw_title).strip()
+            title = raw_title or f"第{chapter.index}话"
+            lines.append(f"第{chapter.index}话 [MW{chapter.id}] {title}")
         lines.append("")
         lines.append(f"下载整本：/mw {comic.id}")
         lines.append(f"下载指定话：/mw {comic.id} -c {chunk[0].index}-{chunk[-1].index}" if chunk else "")
