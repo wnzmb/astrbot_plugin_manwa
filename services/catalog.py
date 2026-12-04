@@ -74,6 +74,10 @@ class CatalogService:
                 return section
         return sections[0] if sections else None
 
+    async def rank_sections(self):
+        """排行榜页一次给多个榜单，供随机抽漫合并取样。"""
+        return await self.client.rank_sections()
+
     # ---------------- 话页数 ----------------
     @staticmethod
     def chapter_pages(chapter) -> int:

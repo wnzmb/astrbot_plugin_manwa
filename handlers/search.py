@@ -122,29 +122,85 @@ class SearchHandler:
             return
         args = self._args(event)
         tag = " ".join(args[1:]).strip()
-        tag = self.messaging.text.restore_tag(tag)
 
-        import random
+        if tag:
+            yield self.messaging.plain(event, f"🎲 正在从「{tag}」标签随机抽一个...")
+        else:
+            yield self.messaging.plain(event, "🎲 正在从排行榜随机抽一个漫画...")
 
         try:
-            page = random.randint(1, 5)
-            comics = await self.catalog.browse(tag=tag, page=page)
-            if not comics:
-                comics = await self.catalog.browse(tag=tag, page=1)
+            if tag:
+                comics, _has_next = await self.catalog.search_page(tag, 1)
+                if not comics:
+                    yield self.messaging.plain(
+                        event,
+                        f"🎲 没有找到与「{tag}」相关的漫画，请换个关键词。\n"
+                        "特殊符号（如 #）可能无法被搜索接口识别。",
+                    )
+                    return
+            else:
+                sections = await self.catalog.rank_sections()
+                comics = []
+                for section in sections or []:
+                    comics.extend(section.get("items") or [])
+                if not comics:
+                    yield self.messaging.plain(
+                        event,
+                        "🎲 暂时没有抽到漫画：排行榜未返回结果。\n"
+                        "请稍后再试，或使用 /mwrand 关键词 从搜索中随机抽取。",
+                    )
+                    return
         except Exception as exc:
             yield self.messaging.plain(event, self.catalog.friendly_error(exc, "随机抽漫"))
             return
 
-        comic = self.catalog.pick_random(comics)
-        if comic is None:
+        item = self.catalog.pick_random(comics)
+        if item is None:
             yield self.messaging.plain(event, "没有抽到漫画，换个标签试试")
             return
+        if isinstance(item, dict):
+            book_id = str(item.get("id", "") or "")
+            title = item.get("title", "") or ""
+        else:
+            book_id = str(getattr(item, "id", "") or "")
+            title = getattr(item, "title", "") or ""
+
+        if not book_id:
+            yield self.messaging.plain(event, "没有抽到漫画，换个标签试试")
+            return
+
         try:
-            detail = await self.catalog.detail(comic.id)
-            text = "🎲 抽到了！\n\n" + self.catalog.format_detail(detail)
+            detail = await self.catalog.detail(book_id)
         except Exception:
-            text = (
-                f"🎲 抽到了！\n\n📖 {comic.title}\n🆔 MW{comic.id}\n\n"
-                f"发 /mwv {comic.id} 看详情"
+            yield self.messaging.plain(
+                event,
+                f"🎲 抽到了！\n\n📖 {title}\n🆔 MW{book_id}\n\n"
+                f"发 /mwv {book_id} 看详情",
             )
-        yield self.messaging.plain(event, text)
+            return
+
+        safe_title = self.messaging.text.safe_text(
+            detail.title or title, self.settings.convert_title
+        )
+        tags = [
+            self.messaging.text.safe_text(tag_item, self.settings.convert_tags)
+            for tag_item in (detail.tags or [])[:5]
+        ]
+        _page_label, page_value = self.catalog.detail_page_info(detail)
+        lines = [
+            "🎲 抽到了！",
+            "",
+            f"📖 {safe_title}",
+            f"🆔 MW{detail.id or book_id}",
+        ]
+        if tags:
+            lines.append(f"🏷️ {', '.join(tags)}")
+        lines.extend(
+            [
+                "",
+                f"📄 {len(detail.chapters)}话 / {page_value}",
+                "",
+                f"发 /mw {detail.id or book_id} 下载",
+            ]
+        )
+        yield self.messaging.plain(event, "\n".join(lines))
