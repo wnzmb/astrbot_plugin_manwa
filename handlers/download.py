@@ -19,6 +19,7 @@ from ..services.selection import (
     format_index_ranges,
     normalize_selected_ranges,
     pack_units,
+    parse_page_range,
     resume_expr,
     select_chapters,
 )
@@ -56,18 +57,36 @@ class DownloadHandler:
 
     # ---------------- 参数 ----------------
     @staticmethod
-    def parse_args(args: list[str]) -> tuple[list[str], str, int]:
-        """解析 `/mw <目标...> [-c 话/页段] [-latest N]`。"""
-        targets: list[str] = []
-        expr = ""
-        latest = 0
+    def parse_args(args: list[str]) -> list[dict]:
+        """解析 `/mw <目标...> [-c 话/页段] [-latest N]`。
+
+        `-c` / `-latest` 作用于**它前面最近的一个目标**；写在所有目标之后时
+        作为默认值应用到没有单独指定的目标。因此下面两种都成立：
+
+        - `mw 5203,47471 -c 1-2`        两本都下 1-2 话
+        - `mw 5203 -c 1-2 47471 -c 5:1-10`  第一本 1-2 话，第二本第 5 话 1-10 页
+        """
+        items: list[dict] = []
+        default_expr = ""
+        default_latest = 0
+        pending: list[dict] = []  # 最近一个目标 token 产生的条目（逗号组可能多条）
         index = 1
         while index < len(args):
             token = args[index]
             if token in ("-c", "--chapter", "--chapters"):
                 if index + 1 >= len(args):
                     raise ValueError("-c 后面需要填写话或页段，例如 -c 31-40 或 -c 5:201-400")
-                expr = args[index + 1]
+                value = args[index + 1]
+                if pending:
+                    for item in pending:
+                        if item["latest"]:
+                            raise ValueError("-c 和 -latest 不能同时用在一个目标上")
+                        item["expr"] = value
+                else:
+                    if any(item["latest"] for item in items):
+                        raise ValueError("-c 和 -latest 不能同时使用")
+                    default_expr = value
+                pending = []
                 index += 2
                 continue
             if token in ("-latest", "--latest"):
@@ -76,19 +95,37 @@ class DownloadHandler:
                 raw = str(args[index + 1]).strip()
                 if not raw.isdigit() or int(raw) <= 0:
                     raise ValueError("-latest 需要大于 0 的整数，例如 -latest 5")
-                latest = int(raw)
+                if pending:
+                    for item in pending:
+                        if item["expr"]:
+                            raise ValueError("-c 和 -latest 不能同时用在一个目标上")
+                        item["latest"] = int(raw)
+                else:
+                    if any(item["expr"] for item in items):
+                        raise ValueError("-c 和 -latest 不能同时使用")
+                    default_latest = int(raw)
+                pending = []
                 index += 2
                 continue
             if token.startswith("-"):
                 raise ValueError(f"无法识别的选项：{token}")
+            pending = []
             for part in token.split(","):
                 part = part.strip()
-                if part:
-                    targets.append(part)
+                if not part:
+                    continue
+                item = {"target": part, "expr": "", "latest": 0}
+                items.append(item)
+                pending.append(item)
             index += 1
-        if expr and latest:
+
+        if default_expr and default_latest:
             raise ValueError("-c 和 -latest 不能同时使用")
-        return targets, expr, latest
+        for item in items:
+            if not item["expr"] and not item["latest"]:
+                item["expr"] = default_expr
+                item["latest"] = default_latest
+        return items
 
     # ---------------- 入口 ----------------
     async def download(self, event: AstrMessageEvent):
@@ -110,23 +147,24 @@ class DownloadHandler:
             return
 
         try:
-            targets, expr, latest = self.parse_args(args)
+            items = self.parse_args(args)
         except ValueError as exc:
             yield self.messaging.plain(event, f"⚠️ {exc}")
             return
-        if not targets:
+        if not items:
             yield self.messaging.plain(event, "❌ 未解析到有效 ID")
             return
 
-        deduped: list[str] = []
-        seen: set[str] = set()
-        for target in targets:
-            key = target.lower()
+        deduped: list[dict] = []
+        seen: set[tuple[str, str, int]] = set()
+        for item in items:
+            key = (item["target"].lower(), item["expr"], item["latest"])
             if key in seen:
                 continue
             seen.add(key)
-            deduped.append(target)
-        targets = deduped
+            deduped.append(item)
+        items = deduped
+        targets = [item["target"] for item in items]
 
         max_targets = max(0, int(getattr(self.settings, "max_batch_targets", 0) or 0))
         if max_targets and len(targets) > max_targets:
@@ -161,10 +199,11 @@ class DownloadHandler:
             sent_ranges: dict = {}
             quota_stopped = False
 
-            for target_index, raw in enumerate(targets):
+            for target_index, item in enumerate(items):
                 if quota_stopped:
                     break
-                label = f"[{target_index + 1}/{len(targets)}] MW{raw}"
+                raw = item["target"]
+                label = f"[{target_index + 1}/{len(items)}] MW{raw}"
                 result = {
                     "sent": 0,
                     "failed": 0,
@@ -175,7 +214,8 @@ class DownloadHandler:
                 }
                 try:
                     async for message in self._download_target(
-                        event, raw, label, output_format, expr, latest, sent_ranges, result
+                        event, raw, label, output_format,
+                        item["expr"], item["latest"], sent_ranges, result,
                     ):
                         sent_messages += 1
                         yield message
@@ -268,16 +308,19 @@ class DownloadHandler:
         # ---- 选择话 / 页段 ----
         if chapter_only is not None:
             page_range = None
-            if expr and (":" in expr or "：" in expr):
-                selected, invalid, notes = select_chapters(comic, expr)
+            if expr:
+                # 章节目标不看「第几话」前缀，只取冒号后的页段：
+                # -c 1:201-400 与 -c 201-400 都按页段处理
+                raw_page = expr.rsplit(":", 1)[-1].rsplit("：", 1)[-1].strip()
+                notes: list[str] = []
+                page_range = parse_page_range(raw_page, notes) if raw_page else None
                 if notes:
                     yield self.messaging.plain(event, "⚠️ 页码提示：" + "；".join(notes))
-                if invalid:
-                    yield self.messaging.plain(event, f"⚠️ 忽略无效页段：{', '.join(invalid)}")
-                if selected:
-                    page_range = selected[0][2]
-            elif expr:
-                yield self.messaging.plain(event, "⚠️ 单章节目标只支持页段写法，例如 -c 1:201-400")
+                if page_range is None:
+                    yield self.messaging.plain(
+                        event,
+                        "⚠️ 单章节目标只支持页段写法，例如 -c 1:201-400 或 -c 201-400",
+                    )
             selected = [(chapter_only.index or 1, chapter_only, page_range)]
         elif expr:
             selected, invalid, notes = select_chapters(comic, expr)
