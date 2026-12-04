@@ -114,10 +114,21 @@ class PluginSettings:
     jpeg_quality: int = 88
 
     @property
+    def custom_domains(self) -> list[str]:
+        """只返回用户显式配置的域名（不含内置兜底），用于 /mwdomain 展示。"""
+        result: list[str] = []
+        for item in [*_split(self.domain), *self.extra_domains]:
+            item = (item or "").strip().strip("/")
+            item = item.replace("https://", "").replace("http://", "")
+            if item and item not in result:
+                result.append(item)
+        return result
+
+    @property
     def domains(self) -> list[str]:
         """配置优先，内置域名兜底，去重保序；domain 本身支持逗号分隔多个。"""
         result: list[str] = []
-        for item in [*_split(self.domain), *self.extra_domains, *BUILTIN_DOMAINS]:
+        for item in [*self.custom_domains, *BUILTIN_DOMAINS]:
             item = (item or "").strip().strip("/")
             item = item.replace("https://", "").replace("http://", "")
             if item and item not in result:

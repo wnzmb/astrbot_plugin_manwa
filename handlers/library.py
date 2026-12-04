@@ -382,29 +382,42 @@ class LibraryHandler:
             except Exception as exc:
                 yield self.messaging.plain(event, f"⚠️ 刷新失败：{type(exc).__name__}: {exc}")
                 return
-
-        lines = ["🌐 域名状态"]
-        lines.extend(self.domains.status_lines())
-
-        valid = self.domains.hosts
-        current = (
-            self.client.current_domain
-            if self.client is not None
-            else (self.settings.domains[0] if self.settings.domains else "")
-        )
-        lines.append("")
-        if current and (not valid or current in valid):
-            lines.append(f"👉 当前使用：{current}")
-        elif valid:
-            lines.append(f"👉 当前使用 {current} 不可用，建议改成 {valid[0]}（配置 domain，保存后重载）")
         else:
-            lines.append("⚠️ 没有校验通过的域名：站点可能整体换域名，或网络被拦，先手动打开发布页确认。")
+            # 对齐 jmdomain：默认查看前先给一条“正在获取”的中间提示。
+            yield self.messaging.plain(event, "🌐 正在获取可用域名...")
 
-        if self.domains.notes:
-            lines.append("📡 " + "；".join(self.domains.notes))
-        lines.append("")
-        lines.append("说明：发布页候选必须能返回漫蛙页面才算可用；"
-                     "只会 302 到 Google 的域名会被判为不可用，不会写进域名池。")
-        lines.append("手动刷新：/mwdomain refresh")
-        lines.append("发布页：https://fuwbp.cc/mw666 ｜ https://mwmissing1.cc")
-        yield self.messaging.plain(event, "\n".join(lines))
+        try:
+            lines = ["🌐 域名状态"]
+            lines.extend(self.domains.status_lines())
+
+            valid = self.domains.hosts
+            current = (
+                self.client.current_domain
+                if self.client is not None
+                else (self.settings.domains[0] if self.settings.domains else "")
+            )
+            lines.append("")
+            if current and (not valid or current in valid):
+                lines.append(f"👉 当前使用：{current}")
+            elif valid:
+                lines.append(f"👉 当前使用 {current} 不可用，建议改成 {valid[0]}（配置 domain，保存后重载）")
+            else:
+                lines.append("⚠️ 没有校验通过的域名：站点可能整体换域名，或网络被拦，先手动打开发布页确认。")
+
+            if self.domains.notes:
+                lines.append("📡 " + "；".join(self.domains.notes))
+
+            custom = list(getattr(self.settings, "custom_domains", []) or [])
+            if custom:
+                lines.append(f"⚙️ 你配置的自定义域名：{', '.join(custom)}")
+
+            lines.append("")
+            lines.append("说明：发布页候选必须能返回漫蛙页面才算可用；"
+                         "只会 302 到 Google 的域名会被判为不可用，不会写进域名池。")
+            lines.append("手动刷新：/mwdomain refresh")
+            lines.append("发布页：https://fuwbp.cc/mw666 ｜ https://mwmissing1.cc")
+            yield self.messaging.plain(event, "\n".join(lines))
+        except Exception as exc:
+            yield self.messaging.plain(
+                event, f"⚠️ 获取域名状态失败：{type(exc).__name__}: {exc}"
+            )

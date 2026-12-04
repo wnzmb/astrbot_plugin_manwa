@@ -24,6 +24,7 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.zip_group_size, 5)
         self.assertEqual(settings.zip_page_limit, 200)
         self.assertEqual(settings.domains[0], "manwarp.cc")
+        self.assertEqual(settings.custom_domains, [])
         self.assertEqual(settings.request_timeout, 15)
         self.assertEqual(settings.client_retry_times, 5)
         self.assertEqual(settings.download_retry_interval, 3.0)
@@ -45,6 +46,7 @@ class ConfigTest(unittest.TestCase):
     def test_domains_support_comma_separated_and_dedupe(self):
         settings = make_settings({"domain": "https://manwaup.cc/, manwaun.cc,manwaup.cc"})
         self.assertEqual(settings.domains[:2], ["manwaup.cc", "manwaun.cc"])
+        self.assertEqual(settings.custom_domains, ["manwaup.cc", "manwaun.cc"])
         self.assertEqual(len(settings.domains), len(set(settings.domains)))
 
     def test_legacy_extra_domains_still_work(self):

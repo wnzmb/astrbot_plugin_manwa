@@ -73,6 +73,11 @@ def build_help(settings) -> str:
 
 CHANGELOG = """📝 更新日志
 
+v0.3.18
+· mwdomain 默认先发“正在获取可用域名...”；refresh 保留刷新提示
+· 补“你配置的自定义域名”一行；状态读取失败给明确提示
+· 配置新增 custom_domains，只取用户显式填写的域名
+
 v0.3.17
 · mwrand 对齐 jmrand：无标签走多榜随机，带标签走站内搜索第 1 页
 · 补“正在抽”提示；输出改为标题/ID/标签/话数页数的紧凑卡片
