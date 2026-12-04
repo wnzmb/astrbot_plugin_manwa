@@ -1,8 +1,9 @@
-"""分类浏览、下载历史、域名诊断。"""
+"""分类浏览、排行榜、下载历史、域名状态。"""
 
 from astrbot.api.event import AstrMessageEvent
 
 from ..core.config import AREA_OPTIONS, END_OPTIONS, GENDER_OPTIONS, SORT_OPTIONS
+from ..core.parsing import normalize_rank_type
 
 TAG_HINT = (
     "热血、玄幻、恋爱、冒险、古风、都市、穿越、奇幻、搞笑、少年、战斗、重生、逆袭、"
@@ -52,7 +53,7 @@ def build_next_cmd(tag: str, page: int, flags: dict) -> str:
 
 
 class LibraryHandler:
-    def __init__(self, settings, access, catalog, client, messaging, pagination, history):
+    def __init__(self, settings, access, catalog, client, messaging, pagination, history, domains):
         self.settings = settings
         self.access = access
         self.catalog = catalog
@@ -60,6 +61,7 @@ class LibraryHandler:
         self.messaging = messaging
         self.pagination = pagination
         self.history_service = history
+        self.domains = domains
 
     # ---------------- 分类 ----------------
     async def category(self, event: AstrMessageEvent):
@@ -172,55 +174,79 @@ class LibraryHandler:
         self.pagination.remember(event, next_cmd, page, bool(next_cmd))
         yield self.messaging.plain(event, "\n".join(lines))
 
-    # ---------------- 域名诊断 ----------------
+    # ---------------- 排行榜 ----------------
+    async def ranking(self, event: AstrMessageEvent):
+        """排行榜，用法：/mwrank [hot|new|end] [页码]"""
+        if not self.access.check_permission(event):
+            yield self.messaging.plain(event, self.access.permission_denied_text(event))
+            return
+        self.pagination.clear(event)
+
+        args = (event.message_str or "").split()[1:]
+        rank_type = "hot"
+        page = 1
+        for token in args:
+            value = normalize_rank_type(token)
+            if value:
+                rank_type = value
+            elif token.isdigit():
+                page = max(1, int(token))
+            else:
+                yield self.messaging.plain(
+                    event,
+                    "用法：/mwrank [hot|new|end] [页码]\n"
+                    "  hot 人气榜（默认） | new 新番榜 | end 完结榜\n"
+                    "示例：/mwrank new 2",
+                )
+                return
+
+        try:
+            section = await self.catalog.rank(rank_type)
+        except Exception as exc:
+            yield self.messaging.plain(event, self.catalog.friendly_error(exc, "获取排行榜"))
+            return
+        if not section:
+            yield self.messaging.plain(event, "排行榜暂时没有内容，稍后再试")
+            return
+
+        text, _total_pages, next_cmd = self.catalog.format_rank(section, page)
+        self.pagination.remember(event, next_cmd, page, bool(next_cmd))
+        yield self.messaging.plain(event, text)
+
+    # ---------------- 域名状态 ----------------
     async def domain(self, event: AstrMessageEvent):
         if not self.access.check_permission(event):
             yield self.messaging.plain(event, self.access.permission_denied_text(event))
             return
-        lines = ["🌐 域名检测"]
-        notes: list[str] = []
-        discovered: list[str] = []
-        if self.client is not None:
+
+        args = (event.message_str or "").split()[1:]
+        force = any(token.lower() in ("refresh", "update", "刷新", "更新") for token in args)
+        if force:
+            yield self.messaging.plain(event, "🔄 正在抓发布页并逐个校验（会实际请求每个候选域名）…")
             try:
-                discovered, notes = await self.client.discover_domains()
+                await self.domains.refresh("manual")
             except Exception as exc:
-                notes = [f"发布页读取失败（{type(exc).__name__}）"]
+                yield self.messaging.plain(event, f"⚠️ 刷新失败：{type(exc).__name__}: {exc}")
+                return
 
-        def probe_block(title: str, domains: list[str]) -> bool:
-            ok_any = False
-            if not domains:
-                return ok_any
-            lines.append("")
-            lines.append(title)
-            for domain in domains:
-                ok, detail = probe_results.get(domain, (False, "未检测"))
-                if ok:
-                    ok_any = True
-                lines.append(f"{'✅' if ok else '❌'} {domain}  {detail}")
-            return ok_any
+        lines = ["🌐 域名状态"]
+        lines.extend(self.domains.status_lines())
 
-        probe_results: dict[str, tuple[bool, str]] = {}
-        targets = []
-        for domain in discovered + list(self.settings.domains):
-            if domain not in targets:
-                targets.append(domain)
-        for domain in targets:
-            probe_results[domain] = await self.client.ping(domain)
-
-        if notes:
-            lines.append("📡 " + "；".join(notes))
-
-        ok_configured = probe_block("⚙️ 配置里的域名：", list(self.settings.domains))
-        new_ones = [domain for domain in discovered if domain not in self.settings.domains]
-        ok_new = probe_block("📢 发布页给出的域名：", new_ones)
-
+        valid = self.domains.hosts
+        current = self.client.current_domain if self.client is not None else self.settings.domain
         lines.append("")
-        if ok_new:
-            best = next(domain for domain in new_ones if probe_results[domain][0])
-            lines.append(f"👉 发布页有可用域名，建议把配置 domain 改成 {best}，保存后重启插件。")
-        elif ok_configured:
-            lines.append("✅ 配置里的域名可用，无需改动。")
+        if current and (not valid or current in valid):
+            lines.append(f"👉 当前使用：{current}")
+        elif valid:
+            lines.append(f"👉 当前使用 {current} 不可用，建议改成 {valid[0]}（配置 domain，保存后重载）")
         else:
-            lines.append("⚠️ 全部不可用：多半是站点整体换域名或网络被墙，先手动打开发布页确认。")
+            lines.append("⚠️ 没有校验通过的域名：站点可能整体换域名，或网络被拦，先手动打开发布页确认。")
+
+        if self.domains.notes:
+            lines.append("📡 " + "；".join(self.domains.notes))
+        lines.append("")
+        lines.append("说明：发布页候选必须能返回漫蛙页面才算可用；"
+                     "只会 302 到 Google 的域名会被判为不可用，不会写进域名池。")
+        lines.append("手动刷新：/mwdomain refresh")
         lines.append("发布页：https://fuwbp.cc/mw666 ｜ https://mwmissing1.cc")
         yield self.messaging.plain(event, "\n".join(lines))

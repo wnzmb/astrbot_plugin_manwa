@@ -231,3 +231,59 @@ def parse_category_tags(page_html: str) -> list[str]:
         if tag and tag not in tags:
             tags.append(tag)
     return tags
+
+
+RANK_NAMES = {"newest": "新番榜", "hot": "人气榜", "end": "完结榜"}
+RANK_ALIASES = {
+    "new": "newest",
+    "newest": "newest",
+    "新番": "newest",
+    "新番榜": "newest",
+    "hot": "hot",
+    "人气": "hot",
+    "人气榜": "hot",
+    "popular": "hot",
+    "end": "end",
+    "完结": "end",
+    "完结榜": "end",
+}
+
+
+def normalize_rank_type(value: str) -> str:
+    """把 hot/new/end 或中文榜名统一成站点 data-type。"""
+    return RANK_ALIASES.get((value or "").strip().lower(), "")
+
+
+def parse_rank_sections(page_html: str) -> list[dict]:
+    """排行榜页：一个页面里同时渲染三个榜。
+
+    <ul class="rank-list" id="rankList_2" data-type="hot" data-page="6">
+      <a href="/book/47471" title="魔咒 (完整版)"> <li>…</li> </a>
+    返回 [{"type": "hot", "name": "人气榜", "items": [{id,title,cover}]}]。
+    """
+    sections: list[dict] = []
+    pattern = re.compile(
+        r'<ul[^>]*class="[^"]*rank-list[^"]*"[^>]*id="rankList_\d+"[^>]*>',
+        re.S,
+    )
+    starts = [match.start() for match in pattern.finditer(page_html)]
+    for index, start in enumerate(starts):
+        tag_match = re.match(r'<ul[^>]*>', page_html[start:], re.S)
+        tag = tag_match.group(0) if tag_match else ""
+        rank_type = attr(tag, "data-type")
+        if not rank_type:
+            continue
+        end = starts[index + 1] if index + 1 < len(starts) else len(page_html)
+        # 只看本 ul 内部，避免把页脚推荐也算进来
+        close = page_html.find("</ul>", start)
+        if 0 < close < end:
+            end = close
+        items = parse_cards(page_html[start:end])
+        sections.append(
+            {
+                "type": rank_type,
+                "name": RANK_NAMES.get(rank_type, rank_type),
+                "items": items,
+            }
+        )
+    return sections

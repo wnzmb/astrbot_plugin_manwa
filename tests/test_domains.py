@@ -2,6 +2,7 @@ import asyncio
 import base64
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -85,6 +86,62 @@ class DomainDiscoveryTest(unittest.TestCase):
         domains, notes = asyncio.run(client.discover_domains())
         self.assertEqual(domains, [])
         self.assertTrue(any("失败" in note for note in notes))
+
+
+class DomainPoolTest(unittest.TestCase):
+    def make_service(self, tmp, ping_ok, hosts=None):
+        from astrbot_plugin_manwa.services.domains import DomainService
+
+        settings = SimpleNamespace(
+            domain="manwarp.cc",
+            domains=["manwarp.cc"],
+            data_dir=Path(tmp),
+            domain_refresh_hours=24,
+        )
+
+        class FakePoolClient:
+            def __init__(self):
+                self.dynamic = []
+
+            async def discover_domains(self):
+                return ["good.cc", "bad.cc"], ["发布页：2 个候选"]
+
+            async def ping(self, host, deep=False):
+                return (host in ping_ok, "200 / 150549B" if host in ping_ok else "跳转到 www.google.com")
+
+            def set_dynamic_hosts(self, values):
+                self.dynamic = list(values)
+
+        client = FakePoolClient()
+        service = DomainService(settings, client)
+        return service, client
+
+    def test_only_validated_hosts_enter_pool(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            service, client = self.make_service(tmp, {"good.cc"})
+            result = asyncio.run(service.refresh("manual"))
+            self.assertEqual(result["valid"], ["good.cc"])
+            self.assertEqual(service.hosts, ["good.cc"])
+            self.assertEqual(client.dynamic, ["good.cc"])
+            saved = json.loads((Path(tmp) / "domains.json").read_text(encoding="utf-8"))
+            self.assertEqual(saved["hosts"], ["good.cc"])
+            self.assertIn("google", saved["states"]["bad.cc"])
+
+    def test_all_invalid_keeps_previous_pool(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            service, client = self.make_service(tmp, {"good.cc"})
+            asyncio.run(service.refresh("manual"))
+            service2, client2 = self.make_service(tmp, set())
+            asyncio.run(service2.refresh("manual"))
+            self.assertEqual(service2.hosts, ["good.cc"])
+            self.assertEqual(client2.dynamic, ["good.cc"])
+
+    def test_due_by_interval(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            service, _client = self.make_service(tmp, {"good.cc"})
+            self.assertTrue(service.is_due())
+            asyncio.run(service.refresh("manual"))
+            self.assertFalse(service.is_due())
 
 
 if __name__ == "__main__":

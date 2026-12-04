@@ -59,6 +59,42 @@ class CacheService:
         except (TypeError, ValueError):
             return 0
 
+    def read_chapter_pages(self, book_id: str) -> dict[str, int]:
+        """一次读出整本的 {章节id: 页数}，给列表补页数用。"""
+        data = self.load_meta(book_id) or {}
+        result: dict[str, int] = {}
+        for chapter_id, item in (data.get("chapter_pages") or {}).items():
+            if not isinstance(item, dict):
+                continue
+            try:
+                count = int(item.get("page_count") or 0)
+            except (TypeError, ValueError):
+                count = 0
+            if count > 0:
+                result[str(chapter_id)] = count
+        return result
+
+    def set_chapter_page_counts(self, book_id: str, items: dict) -> None:
+        """批量写页数：{章节id: (话序号, 页数)}，一次落盘。"""
+        if not items:
+            return
+        path = self.meta_path(book_id)
+        data = self.load_meta(book_id) or {"id": str(book_id), "chapters": []}
+        pages = data.setdefault("chapter_pages", {})
+        for chapter_id, payload in items.items():
+            try:
+                index, count = payload
+                count = int(count)
+            except (TypeError, ValueError):
+                continue
+            if count <= 0:
+                continue
+            pages[str(chapter_id)] = {"index": int(index), "page_count": count}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp.replace(path)
+
     def load_meta(self, book_id: str) -> dict | None:
         path = self.meta_path(book_id)
         if not path.exists():

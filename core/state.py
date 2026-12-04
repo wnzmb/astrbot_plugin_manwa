@@ -12,6 +12,7 @@ class PluginState:
     active_downloads: dict = field(default_factory=dict)  # user_id -> 任务进度快照
     progress: dict = field(default_factory=dict)  # 兼容旧字段
     subscribe_task: asyncio.Task | None = None
+    domain_task: asyncio.Task | None = None
     locks: dict = field(default_factory=dict)
 
     def lock(self, name: str) -> asyncio.Lock:

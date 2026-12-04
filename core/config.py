@@ -7,8 +7,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 DEFAULT_DOMAIN = "manwarp.cc"
-# 站点历史上换过多次域名；这里只做“连不上时的候选”，不等于都可用。
-BUILTIN_DOMAINS = ["manwarp.cc", "manwarv.cc", "manwart.cc", "manwaro.cc"]
+# 只保留实测可用的内置域名。manwarv.cc / manwart.cc / manwaro.cc 三个 2026-12 实测
+# TLS 直接失败，留着只会白白多等两轮超时；发布页抓到的候选由 DomainService 校验后
+# 动态追加，不再硬编码进代码。
+BUILTIN_DOMAINS = ["manwarp.cc"]
 
 # 书库筛选参数取值（实测生效）
 GENDER_OPTIONS = {
@@ -76,6 +78,8 @@ class PluginSettings:
 
     per_page: int = 10
     list_page_limit: int = 0
+    page_prefetch_pages: int = 2
+    domain_refresh_hours: int = 24
     pdf_page_limit: int = 100
     zip_group_size: int = 5
     zip_page_limit: int = 200
@@ -179,6 +183,8 @@ class PluginSettings:
             download_concurrency=max(1, as_int("download_concurrency", 4)),
             per_page=min(20, max(5, as_int("per_page", 10))),
             list_page_limit=max(0, min(50, as_int("list_page_limit", 0))),
+            page_prefetch_pages=min(20, max(0, as_int("page_prefetch_pages", 2))),
+            domain_refresh_hours=min(168, max(0, as_int("domain_refresh_hours", 24))),
             pdf_page_limit=min(500, max(10, as_int("pdf_page_limit", 100))),
             zip_group_size=max(1, as_int("zip_group_size", 5)),
             zip_page_limit=min(500, max(0, as_int("zip_page_limit", 200))),

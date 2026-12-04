@@ -4,7 +4,7 @@
     "default": "manwarp.cc",
     "description": "站点域名",
     "obvious_hint": true,
-    "hint": "默认可用的只有 manwarp.cc；manwarv.cc / manwart.cc / manwaro.cc 实测 TLS 失败。站点换域名后到这里改，保存后重载插件。可先用 /mwdomain 检测。"
+    "hint": "默认 manwarp.cc。发布页给出的其他域名会被校验后自动追加，无需手改；站点整体换域名时先用 /mwdomain 看状态。"
   },
   "extra_domains": {
     "type": "string",
@@ -81,6 +81,20 @@
     "description": "搜索结果每条消息最多显示几条",
     "hint": "0 = 不截断，站点一页给多少显示多少（通常 20-30 条）；填 5-50 只显示前 N 条。",
     "slider": {"min": 0, "max": 50, "step": 5}
+  },
+  "page_prefetch_pages": {
+    "type": "int",
+    "default": 2,
+    "description": "话页数后台预取页数",
+    "hint": "mwv/mwlist 只补当前可见的 10 话，发完之后在后台继续补后面几页，每页 10 话。0=不预取。",
+    "slider": {"min": 0, "max": 10, "step": 1}
+  },
+  "domain_refresh_hours": {
+    "type": "int",
+    "default": 24,
+    "description": "域名池自动刷新间隔（小时）",
+    "hint": "启动时检查一次，之后按这个间隔抓发布页并逐个做内容校验（能打开漫蛙页面才算可用）。0=关闭。",
+    "slider": {"min": 0, "max": 168, "step": 12}
   },
   "pdf_page_limit": {
     "type": "int",

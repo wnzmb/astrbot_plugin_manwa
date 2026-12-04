@@ -1,5 +1,15 @@
 # 更新日志
 
+## v0.3.0（2026-12-04）
+
+- 新增 `/mwrank [hot|new|end] [页码]`：`/rank` 一页三榜（实测 48/49/50 本），10 条一页，5 分钟内存缓存。
+- `mwv` 显示前 10 话并带每话页数；`mwlist` 当前页带页数。页数抓一次写进 `metadata.json.chapter_pages`，之后直接复用；后台按 `page_prefetch_pages` 预取。
+- 章节 ID 误填 `mwv`/`mwlist` 时不再报「已下架」，改为提示所属漫画与 `/mw <章节ID>`（BUG-009）。
+- 内置域名去掉 `manwarv.cc`/`manwart.cc`/`manwaro.cc`（TLS 全失败）。
+- 域名池每日自动校验刷新：发布页候选必须能返回漫蛙页面才入池；识别 302 到 Google 的「假 200」；`fetch()` 每次请求也做同样拦截（BUG-010）。`/mwdomain` 显示刷新时间与逐项结果，`/mwdomain refresh` 手动刷新。
+- 新增配置 `page_prefetch_pages`（2）、`domain_refresh_hours`（24）。
+- 单测 73 → 85 例。
+
 ## v0.2.1（2026-12-04）
 
 - 多目标支持逐个指定：`/mw 5203 -c 1 47471 -c 1:1-5`，`-c` / `-latest` 只作用于紧邻目标组，逗号组共享；去重键改为 `(target, expr, latest)`。

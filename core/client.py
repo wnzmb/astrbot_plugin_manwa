@@ -44,6 +44,9 @@ class ManwaClient:
         self._session: aiohttp.ClientSession | None = None
         self._session_lock = asyncio.Lock()
         self.current_domain = settings.domains[0] if settings.domains else settings.domain
+        # 发布页发现且通过内容校验的域名（由 DomainService 注入并持久化）
+        self.dynamic_hosts: list[str] = []
+        self._rank_cache: tuple[float, list[dict]] | None = None
 
     # ---------------- 会话 ----------------
     async def _ensure_session(self) -> aiohttp.ClientSession:
@@ -100,8 +103,27 @@ class ManwaClient:
             return f"{host_override}{parts.path}" + (f"?{parts.query}" if parts.query else "")
         return url
 
+    def set_dynamic_hosts(self, hosts) -> None:
+        """注入已校验的域名；只追加，不覆盖用户配置的主域名。"""
+        ordered: list[str] = []
+        for item in hosts or []:
+            host = str(item or "").strip().lower().strip("/")
+            host = host.replace("https://", "").replace("http://", "")
+            if host and host not in ordered:
+                ordered.append(host)
+        self.dynamic_hosts = ordered
+
+    def domain_list(self) -> list[str]:
+        """配置域名（含内置）在前，动态发现的可用域名在后，去重保序。"""
+        result: list[str] = []
+        for host in [*self.settings.domains, *self.dynamic_hosts]:
+            host = (host or "").strip().strip("/")
+            if host and host not in result:
+                result.append(host)
+        return result
+
     def _domain_order(self) -> list[str]:
-        domains = self.settings.domains
+        domains = self.domain_list()
         if not domains:
             return [self.settings.domain]
         if self.current_domain in domains:
@@ -115,7 +137,7 @@ class ManwaClient:
         下载重试里用：图片连续失败时切一个源站再试，和 jmcomic 的
         `failover_domain` 行为一致（只切域名，不清缓存）。
         """
-        domains = self.settings.domains
+        domains = self.domain_list()
         if len(domains) <= 1:
             return False
         order = self._domain_order()
@@ -147,12 +169,21 @@ class ManwaClient:
                     async with session.get(
                         url, headers=self._headers(referer), proxy=proxy
                     ) as resp:
+                        final_host = (resp.url.host or "").lower()
+                        if final_host and final_host != domain.lower():
+                            errors.append(f"{domain} 跳转到 {final_host}")
+                            break
                         if resp.status != 200:
                             errors.append(f"{domain} HTTP {resp.status}")
                             break
                         body = await resp.text(errors="ignore")
                         if not body or len(body) < 200:
                             errors.append(f"{domain} 空响应")
+                            break
+                        # 域名被停放/劫持时可能 200 返回 Google 搜索页，
+                        # 这种页面解析出来是 0 条结果，必须当失败切下一个域名
+                        if "<title>Google</title>" in body[:5000]:
+                            errors.append(f"{domain} 返回了 Google 页面")
                             break
                         self.current_domain = domain
                         return body
@@ -161,15 +192,36 @@ class ManwaClient:
                     await asyncio.sleep(min(2, 0.5 * (attempt + 1)))
         raise ManwaError("源站不可达：" + "；".join(errors[-3:]))
 
-    async def ping(self, domain: str) -> tuple[bool, str]:
+    async def ping(self, domain: str, deep: bool = False) -> tuple[bool, str]:
+        """探测域名是否真的是漫蛙站点。
+
+        只判 HTTP 200 会被“域名过期后被停放/劫持”骗到：发布页给出的
+        manwaun.cc 等四个域名现在 302 到 www.google.com 并返回 200。
+        所以要求最终主机没跑到别家，且页面里能找到漫蛙的标记。
+        deep=True 时再请求一次已知书号，确认详情模板能解析。
+        """
         session = await self._ensure_session()
         url = f"https://{domain}/"
         try:
             async with session.get(url, headers=self._headers(), timeout=aiohttp.ClientTimeout(total=12)) as resp:
                 body = await resp.text(errors="ignore")
-                if resp.status == 200 and len(body) > 1000:
-                    return True, f"{resp.status} / {len(body)}B"
-                return False, f"HTTP {resp.status} / {len(body)}B"
+                final_host = (resp.url.host or "").lower()
+                if resp.status != 200:
+                    return False, f"HTTP {resp.status} / {len(body)}B"
+                if final_host and final_host != domain.lower():
+                    return False, f"跳转到 {final_host}"
+                if len(body) < 5000 or ("漫蛙" not in body and "/book/" not in body):
+                    return False, f"不是漫蛙页面（{len(body)}B）"
+                if deep:
+                    async with session.get(
+                        f"https://{domain}/book/552481",
+                        headers=self._headers(),
+                        timeout=aiohttp.ClientTimeout(total=15),
+                    ) as detail:
+                        html = await detail.text(errors="ignore")
+                        if detail.status != 200 or "detail-main-info-title" not in html:
+                            return False, f"详情页不可用（HTTP {detail.status}）"
+                return True, f"{resp.status} / {len(body)}B"
         except Exception as exc:
             return False, f"{type(exc).__name__}: {exc}"
 
@@ -320,6 +372,25 @@ class ManwaClient:
             raise ManwaError(f"章节 {chapter_id} 没有解析到图片")
         return images
 
+    async def chapter_page_count(self, chapter_id: str) -> int:
+        """只数页数，给话列表补页数用；不建目录、不落图。"""
+        images = await self.chapter_images(chapter_id)
+        return len(images)
+
+    async def rank_sections(self, max_age: int = 300) -> list[dict]:
+        """排行榜页一页同时给三个榜，5 分钟内复用同一份解析结果。"""
+        import time
+
+        now = time.monotonic()
+        if self._rank_cache and now - self._rank_cache[0] < max_age:
+            return self._rank_cache[1]
+        html = await self.fetch("/rank")
+        sections = parsing.parse_rank_sections(html)
+        if not sections:
+            raise ManwaError("排行榜页没有解析到任何榜单")
+        self._rank_cache = (now, sections)
+        return sections
+
     async def chapter_context(self, chapter_id: str) -> dict:
         """单话入口（用户只给了章节号）：拿书号、标题和图片地址。"""
         chapter_id = normalize_id(chapter_id)
@@ -348,6 +419,16 @@ class ManwaClient:
             if chapter_match:
                 chapter_index = int(chapter_match.group(1))
                 chapter_title = chapter_match.group(0).strip()
+                chapter_title = re.sub(
+                    r"\s*[-_|]?\s*在线阅读.*$", "", chapter_title
+                ).strip()
+                while True:
+                    stripped = re.sub(
+                        r"^第\s*\d+\s*话\s*[:：]?\s*", "", chapter_title
+                    ).strip()
+                    if stripped == chapter_title:
+                        break
+                    chapter_title = stripped
             if not title:
                 raw = re.sub(r"[-_|].*?在线阅读.*$", "", raw)
                 raw = re.split(r"\s*[-_|]\s*第\s*\d+\s*话", raw)[0]

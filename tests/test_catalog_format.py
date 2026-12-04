@@ -58,7 +58,7 @@ class CatalogFormatTest(unittest.TestCase):
     def test_chapter_line_format(self):
         text, total_pages, next_cmd = make_service().chapter_page(make_comic(), 1)
         self.assertEqual(total_pages, 1)
-        self.assertIn("第11话 [MW31530683] 第11话：洗碗时被顶到最深处", text)
+        self.assertIn("第11话 [MW31530683] 洗碗时被顶到最深处", text)
         self.assertNotIn("/chapter/", text)
         self.assertEqual(next_cmd, "")
 

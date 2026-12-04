@@ -10,6 +10,7 @@ class Chapter:
     id: str
     title: str = ""
     index: int = 0  # 从 1 开始的话序号
+    pages: int = 0  # 服务端页数；列表接口不给，补抓后写入 metadata 复用
 
     def display(self) -> str:
         name = self.title or f"第{self.index}话"

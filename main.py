@@ -21,6 +21,7 @@ from .core.version import VERSION
 from .services.access import AccessService
 from .services.cache import CacheService
 from .services.catalog import CatalogService
+from .services.domains import DomainService
 from .services.download import DownloadService
 from .services.history import HistoryService
 from .services.messaging import MessagingService
@@ -51,7 +52,8 @@ class ManwaPlugin(Star):
         self.progress = ActiveDownloadService(self.state)
         self.cache = CacheService(settings)
         self.text = TextService(settings)
-        self.catalog = CatalogService(settings, self.client, self.text)
+        self.catalog = CatalogService(settings, self.client, self.text, self.cache)
+        self.domains = DomainService(settings, self.client)
         self.messaging = MessagingService(settings, self.text)
         self.quota = QuotaService(settings)
         self.history = HistoryService(settings)
@@ -65,7 +67,7 @@ class ManwaPlugin(Star):
             settings, self.access, self.catalog, self.messaging, self.pagination
         )
         self.album = AlbumHandler(
-            settings, self.access, self.catalog, self.messaging, self.pagination
+            settings, self.access, self.catalog, self.client, self.messaging, self.pagination
         )
         self.download_handler = DownloadHandler(
             settings,
@@ -89,6 +91,7 @@ class ManwaPlugin(Star):
             self.messaging,
             self.pagination,
             self.history,
+            self.domains,
         )
         self.subscribe_handler = SubscribeHandler(
             self.access, self.subscriptions, self.messaging
@@ -211,10 +214,17 @@ class ManwaPlugin(Star):
         async for message in self.subscribe_handler.subscribe(event):
             yield message
 
+    # ========== /mwrank 排行榜 ==========
+    @filter.command("mwrank")
+    async def mw_rank(self, event: AstrMessageEvent):
+        """排行榜，用法：/mwrank [hot|new|end] [页码]"""
+        async for message in self.library.ranking(event):
+            yield message
+
     # ========== /mwdomain 域名诊断 ==========
     @filter.command("mwdomain")
     async def mw_domain(self, event: AstrMessageEvent):
-        """检测各镜像域名连通性"""
+        """查看域名状态；加 refresh 立即刷新"""
         async for message in self.library.domain(event):
             yield message
 
@@ -233,22 +243,29 @@ class ManwaPlugin(Star):
             yield message
 
     async def initialize(self):
-        """插件激活时启动订阅检查。"""
+        """插件激活时启动订阅检查与域名池每日刷新。"""
+        if self.settings.domain_refresh_hours > 0 and self.state.domain_task is None:
+            self.state.domain_task = asyncio.create_task(self.domains.loop())
+            logger.info(
+                f"域名池自动刷新已启动，每 {self.settings.domain_refresh_hours} 小时一次"
+            )
         if self.settings.subscribe_interval > 0 and self.state.subscribe_task is None:
             self.state.subscribe_task = asyncio.create_task(self.subscriptions.loop())
             logger.info(f"订阅更新检查已启动，间隔 {self.settings.subscribe_interval} 秒")
 
     async def terminate(self):
-        task = self.state.subscribe_task
-        self.state.subscribe_task = None
-        if task is not None:
+        for name, label in (("subscribe_task", "订阅检查"), ("domain_task", "域名刷新")):
+            task = getattr(self.state, name, None)
+            setattr(self.state, name, None)
+            if task is None:
+                continue
             task.cancel()
             try:
                 await task
             except asyncio.CancelledError:
                 pass
             except Exception as exc:
-                logger.debug(f"停止订阅检查任务时出错: {exc}")
+                logger.debug(f"停止{label}任务时出错: {exc}")
         try:
             await self.client.close()
         except Exception:

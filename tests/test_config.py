@@ -31,6 +31,18 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.domains[:2], ["manwaup.cc", "manwaun.cc"])
         self.assertEqual(len(settings.domains), len(set(settings.domains)))
 
+    def test_builtin_domains_have_no_dead_hosts(self):
+        settings = make_settings()
+        for dead in ("manwarv.cc", "manwart.cc", "manwaro.cc"):
+            self.assertNotIn(dead, settings.domains)
+
+    def test_page_and_domain_refresh_defaults(self):
+        settings = make_settings()
+        self.assertEqual(settings.page_prefetch_pages, 2)
+        self.assertEqual(settings.domain_refresh_hours, 24)
+        self.assertEqual(make_settings({"domain_refresh_hours": 999}).domain_refresh_hours, 168)
+        self.assertEqual(make_settings({"page_prefetch_pages": -1}).page_prefetch_pages, 0)
+
     def test_numeric_clamps(self):
         settings = make_settings({"per_page": 100, "pdf_page_limit": 1, "zip_page_limit": 9999})
         self.assertEqual(settings.per_page, 20)

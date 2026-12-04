@@ -29,10 +29,12 @@ def build_help(settings) -> str:
         "    例：/mwcat 韩漫 -area 韩漫 -sort 收藏\n"
         "    （前缀一个或两个连字符都认）\n"
         "  /mwrand [标签]                    随机抽一本\n"
+        "  /mwrank [hot|new|end] [页码]      排行榜（人气/新番/完结）\n"
         "━━━━━━━━━━━━━━━\n"
         "📖 详情：\n"
-        "  /mwv <漫画ID>                     查详情（标签/简介/话列表）\n"
-        "  /mwlist <漫画ID> [页码]           只看话列表\n"
+        "  /mwv <漫画ID>                     查详情（前10话带页数）\n"
+        "  /mwlist <漫画ID> [页码]           只看话列表（当前页带页数）\n"
+        "  章节ID 误填会提示所属漫画，不会再说“已下架”\n"
         "  /mwd 与 /mwv 等价（旧写法保留）\n"
         "━━━━━━━━━━━━━━━\n"
         "⬇️ 下载：\n"
@@ -56,7 +58,7 @@ def build_help(settings) -> str:
         "━━━━━━━━━━━━━━━\n"
         "📊 其他：\n"
         "  /mwhis [页码|clear]               下载历史\n"
-        "  /mwdomain                         查域名（含发布页最新域名）\n"
+        "  /mwdomain [refresh]               域名状态；refresh 立即重抓发布页\n"
         "  /mwupdate                         查看更新日志\n"
         "  /mwhelp                           本帮助\n"
         "━━━━━━━━━━━━━━━\n"
@@ -69,6 +71,16 @@ def build_help(settings) -> str:
 
 
 CHANGELOG = """📝 更新日志
+
+v0.3.0
+· 新增 /mwrank：人气榜 / 新番榜 / 完结榜（/rank 一页三榜，按 10 条分页）
+· mwv 显示前 10 话并带页数；mwlist 当前页带页数；抓过的页数写进 metadata.json，下次直接复用
+· 页数补齐按 jmcomic 做法：只补可见的话（10 条），后台再预取 2 页；并发 3，10 话合并落盘
+· mwv/mwlist 误填章节 ID 时提示所属漫画与「只下这一话」命令，不再误报“已下架或域名变更”
+· 内置域名去掉 manwarv.cc / manwart.cc / manwaro.cc（实测 TLS 全失败）
+· 域名池改为每日自动刷新：发布页候选必须通过内容校验（能打开漫蛙页面）才入池，防 302 到 Google 的假 200
+· /mwdomain 显示自动刷新时间与每个候选的校验结果，/mwdomain refresh 手动重刷
+· 新增配置 page_prefetch_pages（默认 2）、domain_refresh_hours（默认 24）
 
 v0.2.1
 · 多目标支持逐个指定：`/mw 5203 -c 1-2 47471 -c 5:1-10`，-c/-latest 只作用于紧邻的目标；逗号组共享同一个 -c

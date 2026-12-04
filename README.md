@@ -22,6 +22,8 @@
 | `pdf_page_limit` | 100 | 超过自动分册 |
 | `per_page` | 10 | 话列表/下载历史每页条数（5–20） |
 | `list_page_limit` | 0 | 搜索结果每条消息最多显示几条；0=不截断（站点一页给多少显示多少），上限 50 |
+| `page_prefetch_pages` | 2 | 话页数后台预取几页（每页 10 话）；0=不预取 |
+| `domain_refresh_hours` | 24 | 域名池自动刷新间隔；启动时也会检查一次，0=关闭 |
 | `zip_group_size` / `zip_page_limit` | 5 / 200 | ZIP 合并规则 |
 | `daily_file_limit` / `hourly_file_limit` | 0 | 0=不限 |
 | `subscribe_interval` | 3600 | 0=关闭订阅检查 |
@@ -37,7 +39,8 @@
 | `/mwt <标签> [页码]` | 标签浏览 |
 | `/mwcat [标签] [页码] [-gender X -area X -end X -sort X]` | 分类浏览，取值见下方表 |
 | `/mwv <漫画ID>` | 详情（`/mwd` 为等价旧写法） |
-| `/mwlist <漫画ID> [页码]` | 话列表 |
+| `/mwlist <漫画ID> [页码]` | 话列表（当前页带每话页数） |
+| `/mwrank [hot\|new\|end] [页码]` | 排行榜：人气 / 新番 / 完结，10 条一页 |
 | `/mw <漫画ID\|章节ID> [-c 话] [-latest N]` | 下载 PDF |
 | `/mwzip <漫画ID\|章节ID> [-c 话] [-latest N]` | 下载 ZIP |
 | `/mwnow` / `/mwstop` | 进度 / 停止（管理员可加 `-all`） |
@@ -45,7 +48,7 @@
 | `/mwrand [标签]` | 随机抽一本 |
 | `/mwhis [页码\|clear]` | 下载历史 |
 | `/mwsub <漫画ID>` / `/mwsub list` / `/mwsub del <漫画ID>` | 订阅更新 |
-| `/mwdomain` | 域名检测：配置域名 + 官方发布页当前域名池 |
+| `/mwdomain [refresh]` | 域名状态：自动刷新时间 + 每个候选的校验结果；`refresh` 立即重抓 |
 | `/mwhelp`、`/mw` | 帮助（两条等价，必选 `<>`、可选 `[]`） |
 | `/mwupdate` | 更新日志 |
 
@@ -64,6 +67,18 @@ ID 统一按 `MW<数字>` 展示（如 `[MW552481]`），填命令时只写数�
 - 多目标可以逐个指定：`/mw 5203 -c 1-2 47471 -c 5:1-10`；逗号组 `/mw 5203,47471 -c 1-2` 共享同一个 `-c`。
 
 完整对照见 `docs/下载对齐-jmcomic.md`。
+
+### 话页数与排行榜
+
+- 话列表接口不给页数，只能逐话抓 `/chapter/<id>`。`mwv` 补前 10 话、`mwlist` 补当前页，抓过的写进 `metadata.json.chapter_pages`，再次查看直接复用。
+- 当前页发完后，后台继续预取 `page_prefetch_pages` 页（默认 2 页 × 10 话）；`0` 关闭。
+- `/rank` 一页同时渲染 新番 / 人气 / 完结 三榜，`/mwrank` 一次请求拿全，按 `per_page` 分页。
+
+### 域名池
+
+- 内置只保留 `manwarp.cc`；发布页（`fuwbp.cc/mw666`）候选会在启动时和每 `domain_refresh_hours` 小时校验一次，只有能打开漫蛙页面、详情模板可解析的才入池。
+- 域名被停放/劫持时会返回 200 的 Google 页面，`ping()` 与 `fetch()` 都会识别并跳过。
+- 池子存在 `plugin_data/astrbot_plugin_manwa/domains.json`；全部候选失效时保留旧池。
 
 ### `/mwcat` 可选取值
 
@@ -87,7 +102,7 @@ python -m unittest discover -s tests -t . -v
 
 - 默认会去 `D:\Program Files\AstrBot\backend\app` 找 `astrbot` 包；装在别处就设环境变量 `ASTRBOT_APP=<AstrBot>/backend/app`。
 - 测试会自动切到临时目录跑，不会在仓库里生成 `./data`。
-- 覆盖（73 例）：HTML 解析（卡片/详情/话/正文图）、AES 解密、`-c` 话与页段表达式、逐目标参数解析、敏感词替换与拼音还原、帮助文案、`MW<id>` 输出格式、发布页域名解析、分册规划与命名、续传表达式、限额状态、缓存完整性、配置默认值与钳制。
+- 覆盖（85 例）：HTML 解析（卡片/详情/话/正文图/三榜）、AES 解密、`-c` 话与页段表达式、逐目标参数解析、敏感词替换与拼音还原、帮助文案、`MW<id>` 输出格式、发布页域名解析与域名池校验、话页数缓存与复用、分册规划与命名、续传表达式、限额状态、缓存完整性、配置默认值与钳制。
 - 端到端（真站点 + ChatUI）仍按 `docs/测试流程.md` 手工跑。
 
 ## 数据目录
@@ -96,6 +111,7 @@ python -m unittest discover -s tests -t . -v
 data/plugin_data/astrbot_plugin_manwa/
 ├── history.json          # 下载历史
 ├── subscriptions.json    # 订阅（按会话 umo 隔离）
+├── domains.json          # 域名池：上次校验时间、可用域名、每个候选的校验结果
 ├── downloads/MW<书号>/P<话id>_第<序号>话/001.webp
 └── zips/
 ```
