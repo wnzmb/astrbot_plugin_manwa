@@ -10,6 +10,34 @@ TAG_HINT = (
     "人妻、NTR、治愈、美食、科幻、BL"
 )
 
+# 分类参数既接受 --area，也接受 -area（聊天客户端会把 -- 渲染成 –）
+FLAG_NAMES = {
+    "--gender", "-gender",
+    "--area", "-area",
+    "--end", "-end",
+    "--sort", "-sort",
+}
+
+
+def parse_category_args(args: list[str]) -> tuple[str, int, dict]:
+    """解析 /mwcat 参数，返回 (标签, 页码, flags)。"""
+    flags: dict[str, str] = {}
+    tag_parts: list[str] = []
+    page = 1
+    index = 0
+    while index < len(args):
+        token = args[index]
+        if token in FLAG_NAMES and index + 1 < len(args):
+            flags[token.lstrip("-")] = args[index + 1]
+            index += 2
+            continue
+        if token.isdigit():
+            page = max(1, int(token))
+        else:
+            tag_parts.append(token)
+        index += 1
+    return " ".join(tag_parts).strip(), page, flags
+
 
 class LibraryHandler:
     def __init__(self, settings, access, catalog, client, messaging, pagination, history):
@@ -31,35 +59,19 @@ class LibraryHandler:
         if not args:
             yield self.messaging.plain(
                 event,
-                "用法：/mwcat [标签] [页码] [--gender 一般向] [--area 韩漫] [--end 完结] [--sort 收藏]\n\n"
+                "用法：/mwcat [标签] [页码] [-gender 一般向] [-area 韩漫] [-end 完结] [-sort 收藏]\n"
+                "（参数也可以写两级横线：--gender/--area/--end/--sort）\n\n"
                 f"标签（实测有内容）：\n{TAG_HINT}\n\n"
                 f"受众：{'、'.join(GENDER_OPTIONS)}\n"
                 f"地区：{'、'.join(AREA_OPTIONS)}\n"
                 f"状态：{'、'.join(END_OPTIONS)}\n"
                 f"排序：{'、'.join(SORT_OPTIONS)}\n\n"
-                "示例：/mwcat 韩漫 --area 韩漫 --sort 收藏\n"
+                "示例：/mwcat 韩漫 -area 韩漫 -sort 收藏\n"
                 "      /mwcat 热血 2",
             )
             return
 
-        flags = {}
-        tag_parts: list[str] = []
-        page = 1
-        index = 0
-        flag_names = {"--gender", "--area", "--end", "--sort"}
-        while index < len(args):
-            token = args[index]
-            if token in flag_names and index + 1 < len(args):
-                flags[token[2:]] = args[index + 1]
-                index += 2
-                continue
-            if token.isdigit():
-                page = max(1, int(token))
-            else:
-                tag_parts.append(token)
-            index += 1
-
-        tag = " ".join(tag_parts).strip()
+        tag, page, flags = parse_category_args(args)
         gender = flags.get("gender", "全部")
         area = flags.get("area", "全部")
         end = flags.get("end", "全部")
