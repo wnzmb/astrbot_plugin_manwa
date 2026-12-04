@@ -9,6 +9,7 @@ from _bootstrap import setup_astrbot_path  # noqa: E402
 
 setup_astrbot_path()
 
+from astrbot_plugin_manwa.core.version import VERSION  # noqa: E402
 from astrbot_plugin_manwa.handlers.system import build_help  # noqa: E402
 
 
@@ -34,6 +35,22 @@ class HelpTest(unittest.TestCase):
         # 单横线不会被 Markdown 渲染成 –，并说明两级横线也认
         self.assertIn("-gender <受众>", text)
         self.assertIn("前缀一个或两个连字符都认", text)
+
+    def test_category_option_values_listed(self):
+        text = build_help(settings())
+        for expected in (
+            "受众：全部 / 一般向 / BL向 / 禁漫 / TL向 / GL向",
+            "地区：全部 / 日漫 / 国漫 / 韩漫 / 台漫 / 其他 / 未分类",
+            "状态：全部 / 连载中 / 完结",
+            "排序：最新 / 最旧 / 收藏 / 新漫",
+        ):
+            self.assertIn(expected, text)
+
+    def test_help_header_version_matches_metadata(self):
+        text = build_help(settings())
+        self.assertIn(f"帮助 v{VERSION}", text)
+        metadata = (ROOT / "metadata.yaml").read_text(encoding="utf-8")
+        self.assertIn(f"version: {VERSION}", metadata)
 
     def test_sections_and_alias(self):
         text = build_help(settings())

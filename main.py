@@ -17,6 +17,7 @@ from .handlers.navigation import NavigationHandler
 from .handlers.search import SearchHandler
 from .handlers.subscribe import SubscribeHandler
 from .handlers.system import SystemHandler
+from .core.version import VERSION
 from .services.access import AccessService
 from .services.cache import CacheService
 from .services.catalog import CatalogService
@@ -30,7 +31,7 @@ from .services.subscriptions import SubscriptionService
 from .services.text import TextService
 
 
-@register("astrbot_plugin_manwa", "wnzmb", "漫蛙漫画下载插件（manwarp.cc）", "0.1.4")
+@register("astrbot_plugin_manwa", "wnzmb", "漫蛙漫画下载插件（manwarp.cc）", VERSION)
 class ManwaPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig | dict[str, Any] | None = None):
         super().__init__(context)
@@ -104,7 +105,7 @@ class ManwaPlugin(Star):
         )
 
         logger.info(
-            f"Manwa 插件初始化完成 v0.1.4，域名序: {settings.domains}，"
+            f"Manwa 插件初始化完成 v{VERSION}，域名序: {settings.domains}，"
             f"代理: {'已启用' if settings.use_proxy else '直连'}"
         )
 
@@ -249,3 +250,4 @@ class ManwaPlugin(Star):
             await self.client.close()
         except Exception:
             pass
+

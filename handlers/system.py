@@ -2,6 +2,9 @@
 
 from astrbot.api.event import AstrMessageEvent
 
+from ..core.config import AREA_OPTIONS, END_OPTIONS, GENDER_OPTIONS, SORT_OPTIONS
+from ..core.version import VERSION
+
 
 def build_help(settings) -> str:
     page_turn = (
@@ -12,13 +15,18 @@ def build_help(settings) -> str:
     max_batch = int(getattr(settings, "max_batch_targets", 0) or 0)
     batch_hint = f"（每批最多 {max_batch} 个）" if max_batch > 0 else ""
     return (
-        f"📖 漫蛙插件 帮助 v0.1.4\n"
+        f"📖 漫蛙插件 帮助 v{VERSION}\n"
         "━━━━━━━━━━━━━━━\n"
         "🔍 搜索：\n"
         "  /mws <关键词> [页码]              全站搜索\n"
         "  /mwt <标签> [页码]                按标签浏览\n"
         "  /mwcat [标签] [页码] [选项]        分类浏览\n"
         "    选项：-gender <受众> -area <地区> -end <状态> -sort <排序>\n"
+        "    受众：全部 / 一般向 / BL向 / 禁漫 / TL向 / GL向\n"
+        "    地区：全部 / 日漫 / 国漫 / 韩漫 / 台漫 / 其他 / 未分类\n"
+        "    状态：全部 / 连载中 / 完结\n"
+        "    排序：最新 / 最旧 / 收藏 / 新漫\n"
+        "    例：/mwcat 韩漫 -area 韩漫 -sort 收藏\n"
         "    （前缀一个或两个连字符都认）\n"
         "  /mwrand [标签]                    随机抽一本\n"
         "━━━━━━━━━━━━━━━\n"
@@ -59,6 +67,11 @@ def build_help(settings) -> str:
 
 
 CHANGELOG = """📝 更新日志
+
+v0.1.5
+· 帮助页补全 /mwcat 的可选值：受众 / 地区 / 状态 / 排序分别能填什么，并给一行示例
+· 分类相关提示里的选项改单横线（聊天端会把两个连字符渲染成 –），解析同时兼容单双横线
+· 版本号收敛到 core/version.py，帮助与日志不再各写一份
 
 v0.1.4
 · 详情命令改为 /mwv（和 jmcomic 的 jmv 对齐），/mwd 保留为别名
