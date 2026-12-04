@@ -71,6 +71,25 @@ class HelpTest(unittest.TestCase):
     def test_batch_limit_hint(self):
         self.assertIn("每批最多 3 个", build_help(settings(max_batch_targets=3)))
 
+    def test_footer_reflects_cover_info_and_limits(self):
+        text = build_help(
+            settings(
+                send_cover=False,
+                include_info_page=False,
+                daily_file_limit=5,
+                hourly_file_limit=2,
+            )
+        )
+        self.assertIn("📷 详情封面：不发送（配置已关闭）", text)
+        self.assertIn("已关闭信息页/漫画信息.txt", text)
+        self.assertIn("⏳ 文件限额：每日5 个、每小时2 个（0=不限）", text)
+
+    def test_footer_defaults_cover_and_limits(self):
+        text = build_help(settings())
+        self.assertIn("📷 详情封面：发送（命令 -pic 可临时关闭）", text)
+        self.assertIn("ZIP 根目录附漫画信息.txt", text)
+        self.assertIn("⏳ 文件限额：每日不限、每小时不限（0=不限）", text)
+
 
 if __name__ == "__main__":
     unittest.main()

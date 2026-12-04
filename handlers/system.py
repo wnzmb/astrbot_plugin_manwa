@@ -14,6 +14,27 @@ def build_help(settings) -> str:
     )
     max_batch = int(getattr(settings, "max_batch_targets", 0) or 0)
     batch_hint = f"（每批最多 {max_batch} 个）" if max_batch > 0 else ""
+    cover_hint = (
+        "发送（命令 -pic 可临时关闭）"
+        if getattr(settings, "send_cover", True)
+        else "不发送（配置已关闭）"
+    )
+    if getattr(settings, "include_info_page", True):
+        package_info = (
+            "📎 打包信息：PDF 每册首页插入标题/作者/话号/页数；"
+            "ZIP 根目录附漫画信息.txt"
+        )
+    else:
+        package_info = (
+            "📎 打包信息：已关闭信息页/漫画信息.txt，仅保留 PDF 标题属性"
+        )
+
+    def limit_text(value):
+        value = int(value or 0)
+        return "不限" if value <= 0 else f"{value} 个"
+
+    daily_limit = limit_text(getattr(settings, "daily_file_limit", 0))
+    hourly_limit = limit_text(getattr(settings, "hourly_file_limit", 0))
     return (
         f"📖 漫蛙插件 帮助 v{VERSION}\n"
         "━━━━━━━━━━━━━━━\n"
@@ -65,6 +86,9 @@ def build_help(settings) -> str:
         "━━━━━━━━━━━━━━━\n"
         "📝 ID 写法：结果里的 [MW552481] 只填数字 552481\n"
         f"{page_turn}"
+        f"📷 详情封面：{cover_hint}\n"
+        f"{package_info}\n"
+        f"⏳ 文件限额：每日{daily_limit}、每小时{hourly_limit}（0=不限）\n"
         "📦 下载会缓存原图，重复下载直接复用"
     )
 
@@ -72,6 +96,10 @@ def build_help(settings) -> str:
 
 
 CHANGELOG = """📝 更新日志
+
+v0.3.19
+· 帮助页补详情封面、打包信息、日/小时文件限额，随配置变化
+· 保留 mw 的多目标 -c 绑定说明
 
 v0.3.18
 · mwdomain 默认先发“正在获取可用域名...”；refresh 保留刷新提示
