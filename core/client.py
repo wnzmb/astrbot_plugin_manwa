@@ -193,6 +193,9 @@ class ManwaClient:
                 return
             if "cloudfront" in host or "gmail" in host:
                 return
+            # 发布页/跳转器本身不是漫画站，别推荐给用户
+            if host in {"fuwbp.cc", "mwmissing1.cc"}:
+                return
             domains.append(host)
 
         try:

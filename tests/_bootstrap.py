@@ -1,0 +1,27 @@
+"""测试环境引导：把插件目录和 AstrBot 的 astrbot 包加进 sys.path。
+
+AstrBot 的包在 <安装目录>/backend/app/astrbot，插件运行时由后端注入路径；
+单独跑 unittest 时需要自己补上，否则 import astrbot 会失败。
+可用环境变量 ASTRBOT_APP 指定，默认探测常见的 Windows 安装位置。
+"""
+
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def setup_astrbot_path() -> None:
+    plugin_parent = str(ROOT.parent)
+    if plugin_parent not in sys.path:
+        sys.path.insert(0, plugin_parent)
+
+    candidates = [
+        os.environ.get("ASTRBOT_APP", ""),
+        r"D:\Program Files\AstrBot\backend\app",
+        str(Path.home() / "AstrBot" / "backend" / "app"),
+    ]
+    for candidate in candidates:
+        if candidate and Path(candidate, "astrbot").is_dir() and candidate not in sys.path:
+            sys.path.insert(0, candidate)
