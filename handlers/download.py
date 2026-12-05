@@ -331,7 +331,10 @@ class DownloadHandler:
         try:
             yield self.messaging.file(event, output, note)
         except BaseException:
-            self.quota.release(1)
+            try:
+                self.quota.release(1)
+            except Exception as exc:  # 退额度失败不能掩盖原始发送异常
+                logger.warning(f"退还文件额度失败：{exc}")
             raise
 
     async def _download_target(
