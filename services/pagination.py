@@ -41,12 +41,16 @@ class PageSessionService:
         next_command = str(next_command or "").strip()
         if self.settings.page_turn_timeout <= 0 or (has_next and not next_command):
             return
+        now = time.monotonic()
+        for key, session in list(self.state.page_sessions.items()):
+            if now > session.get("expires_at", 0):
+                self.state.page_sessions.pop(key, None)
         self.state.page_sessions[self.key(event)] = {
             "next_command": next_command if has_next else "",
             "page": page,
             "total_pages": total_pages,
             "at_last_page": not has_next,
-            "expires_at": time.monotonic() + self.settings.page_turn_timeout,
+            "expires_at": now + self.settings.page_turn_timeout,
         }
 
     def get(self, event):

@@ -326,6 +326,14 @@ class DownloadHandler:
 
         raise self._resolve_failure(target, comic_error, chapter_error) from chapter_error
 
+    async def _yield_file(self, event, output, note):
+        """发送单个产物；发送异常/被取消时退还已扣额度。"""
+        try:
+            yield self.messaging.file(event, output, note)
+        except BaseException:
+            self.quota.release(1)
+            raise
+
     async def _download_target(
         self, event, raw, label, output_format, expr, latest, sent_ranges, result
     ):
@@ -672,9 +680,14 @@ class DownloadHandler:
             target_bytes += output.stat().st_size
             result["files"] += 1
             result["bytes"] += output.stat().st_size
-            yield self.messaging.file(
+            sender = self._yield_file(
                 event, output, f"📎 {output.name}（{size_mb:.1f}MB）\n"
             )
+            try:
+                async for item in sender:
+                    yield item
+            finally:
+                await sender.aclose()
             try:
                 output.unlink(missing_ok=True)
             except Exception:

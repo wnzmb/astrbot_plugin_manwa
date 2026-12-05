@@ -1,5 +1,16 @@
 # 更新日志
 
+## v0.3.22（2026-12-05）
+
+对抗性审计第二轮修复（详见 `docs/对抗性审计.md` 第 2 轮）：
+
+- **额度回滚**：发送异常、`/mwstop` 取消、生成器关闭时退还已扣的日/小时文件额度，修复 v0.3.21 原子扣减引入的额度虚占。
+- **历史读取**：`history.json` 内层某用户条目损坏（dict/标量）时归一为空列表，`/mwhis` 与 `/mwhis -all` 不再抛 `KeyError`。
+- **域名白名单**：`normalize_host` 非 IPv6 走 IDNA + `[a-z0-9.-]` 校验，IPv6 走 `ipaddress`；含空格/非法字符的主机名直接丢弃。
+- **解析防御**：`core/parsing.py` 7 个入口对 `None`/非字符串返回空结构，不再抛 `TypeError`。
+- **翻页会话**：`PageSessionService.remember()` 写入前清扫过期键，避免长期运行字典缓增。
+- 单测 191 → 199 例（新增 `tests/test_audit_round2_fixes.py` 8 例）。
+
 ## v0.3.21（2026-12-05）
 
 对抗性审计第一轮修复（详见 `docs/对抗性审计.md`）：

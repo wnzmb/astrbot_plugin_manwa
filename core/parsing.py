@@ -45,6 +45,8 @@ def attr(tag: str, name: str) -> str:
 
 def parse_cards(page_html: str) -> list[dict]:
     """列表页卡片：书号、标题、封面。同一本书在轮播里会重复，按书号去重。"""
+    if not isinstance(page_html, str):
+        return []
     cards: list[dict] = []
     seen: set[str] = set()
     for match in re.finditer(r"<a\s+[^>]*href=\"/book/(\d+)\"[^>]*>", page_html):
@@ -87,6 +89,8 @@ def parse_pagination(page_html: str) -> dict:
     站点只渲染 2~5 的窗口页码，拿不到总页数，所以只判断“还有没有下一页”。
     """
     info = {"current": 1, "pages": [], "has_next": False}
+    if not isinstance(page_html, str):
+        return info
     seg = re.search(r'<ul class="pagination2"[^>]*>(.*?)</ul>', page_html, re.S)
     if not seg:
         return info
@@ -101,6 +105,8 @@ def parse_pagination(page_html: str) -> dict:
 
 def parse_chapters(page_html: str) -> list[dict]:
     """话列表：全量渲染，返回 [{id, title}]，按页面顺序（通常第1话在最前）。"""
+    if not isinstance(page_html, str):
+        return []
     chapters: list[dict] = []
     seen: set[str] = set()
     for match in re.finditer(r"<a\b[^>]*href=\"/chapter/(\d+)\"[^>]*>", page_html):
@@ -119,6 +125,8 @@ def parse_chapters(page_html: str) -> list[dict]:
 
 def parse_detail(page_html: str) -> dict:
     """详情页字段。缺失的字段一律留空字符串，调用方自己兜底。"""
+    if not isinstance(page_html, str):
+        return {}
     data = {
         "title": "",
         "cover": "",
@@ -205,6 +213,8 @@ def parse_detail(page_html: str) -> dict:
 
 def parse_images(page_html: str) -> list[str]:
     """章节页正文图：按 data-sort 排序，过滤占位图与重复地址。"""
+    if not isinstance(page_html, str):
+        return []
     picked: list[tuple[int, str]] = []
     for img_match in re.finditer(r"<img\b[^>]*>", page_html, re.S):
         tag = img_match.group(0)
@@ -233,6 +243,8 @@ def parse_images(page_html: str) -> list[str]:
 
 def parse_category_tags(page_html: str) -> list[str]:
     """书库页筛选面板里的全部标签（去重、保序）。"""
+    if not isinstance(page_html, str):
+        return []
     tags: list[str] = []
     panel = re.search(r'(?s)panel-tags-container(.*?)(?:</ul>|</div>\s*</div>)', page_html)
     scope = panel.group(1) if panel else page_html
@@ -271,6 +283,8 @@ def parse_rank_sections(page_html: str) -> list[dict]:
       <a href="/book/47471" title="魔咒 (完整版)"> <li>…</li> </a>
     返回 [{"type": "hot", "name": "人气榜", "items": [{id,title,cover}]}]。
     """
+    if not isinstance(page_html, str):
+        return []
     sections: list[dict] = []
     pattern = re.compile(
         r'<ul[^>]*class="[^"]*rank-list[^"]*"[^>]*id="rankList_\d+"[^>]*>',

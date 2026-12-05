@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -68,7 +69,22 @@ def normalize_host(value) -> str:
     host = host.strip().lower().strip(".")
     if not host or "/" in host or "@" in host:
         return ""
-    return host
+    if ":" in host:
+        # IPv6 字面量：urlsplit 已去掉方括号，这里按 IP 校验。
+        import ipaddress
+
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            return ""
+        return host
+    try:
+        ascii_host = host.encode("idna").decode("ascii")
+    except UnicodeError:
+        return ""
+    if not re.fullmatch(r"[a-z0-9.-]+", ascii_host):
+        return ""
+    return ascii_host
 
 
 def _split(value) -> list[str]:

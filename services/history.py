@@ -50,11 +50,22 @@ class HistoryService:
             return len(current)
 
     def list(self, user_id) -> list[dict]:
-        return self._load().get(str(user_id), [])
+        items = self._load().get(str(user_id), [])
+        if not isinstance(items, list):
+            logger.warning(f"历史条目格式异常，按空列表处理：{user_id}")
+            return []
+        return items
 
     def load(self) -> dict:
-        """返回完整 history.json，供管理员 /mwhis -all 使用。"""
-        return self._load()
+        """返回完整 history.json，供管理员 /mwhis -all 使用。
+
+        损坏的用户条目统一归一成空列表，避免 handler 对 dict/str 做切片。
+        """
+        data = self._load()
+        return {
+            str(key): value if isinstance(value, list) else []
+            for key, value in data.items()
+        }
 
     def clear(self, user_id) -> None:
         with self._lock:
