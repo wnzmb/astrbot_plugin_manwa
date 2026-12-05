@@ -13,6 +13,7 @@ from .core.state import PluginState
 from .handlers.album import AlbumHandler
 from .handlers.download import DownloadHandler
 from .handlers.library import LibraryHandler
+from .handlers.maintenance import MaintenanceHandler
 from .handlers.navigation import NavigationHandler
 from .handlers.search import SearchHandler
 from .handlers.subscribe import SubscribeHandler
@@ -24,6 +25,7 @@ from .services.catalog import CatalogService
 from .services.domains import DomainService
 from .services.download import DownloadService
 from .services.history import HistoryService
+from .services.maintenance import MaintenanceService
 from .services.messaging import MessagingService
 from .services.packaging import PackagingService
 from .services.pagination import PageSessionService
@@ -57,6 +59,7 @@ class ManwaPlugin(Star):
         self.messaging = MessagingService(settings, self.text)
         self.quota = QuotaService(settings)
         self.history = HistoryService(settings)
+        self.maintenance_service = MaintenanceService(settings)
         self.download = DownloadService(settings, self.client, self.cache)
         self.packaging = PackagingService(settings, self.cache)
         self.subscriptions = SubscriptionService(
@@ -97,6 +100,13 @@ class ManwaPlugin(Star):
             self.access, self.subscriptions, self.messaging
         )
         self.system = SystemHandler(settings, self.access, self.client, self.messaging)
+        self.maintenance = MaintenanceHandler(
+            settings,
+            self.access,
+            self.maintenance_service,
+            self.state,
+            self.messaging,
+        )
         self.navigation = NavigationHandler(
             self.access,
             self.pagination,
@@ -220,6 +230,27 @@ class ManwaPlugin(Star):
     async def mw_rank(self, event: AstrMessageEvent):
         """排行榜，用法：/mwrank [hot|new|end] [页码]"""
         async for message in self.library.ranking(event):
+            yield message
+
+    # ========== /mwdisk 磁盘占用 ==========
+    @filter.command("mwdisk")
+    async def mw_disk(self, event: AstrMessageEvent):
+        """查看缓存磁盘占用"""
+        async for message in self.maintenance.disk(event):
+            yield message
+
+    # ========== /mwclean 清理缓存 ==========
+    @filter.command("mwclean")
+    async def mw_clean(self, event: AstrMessageEvent):
+        """清理图片缓存，用法：/mwclean [天数|all]"""
+        async for message in self.maintenance.clean(event):
+            yield message
+
+    # ========== /mwwhoami 身份 ==========
+    @filter.command("mwwhoami")
+    async def mw_whoami(self, event: AstrMessageEvent):
+        """查看自己的发送者 ID 与管理员身份"""
+        async for message in self.maintenance.whoami(event):
             yield message
 
     # ========== /mwdomain 域名诊断 ==========

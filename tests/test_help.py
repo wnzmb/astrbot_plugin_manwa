@@ -57,6 +57,9 @@ class HelpTest(unittest.TestCase):
         for section in ("搜索", "详情", "下载", "订阅", "其他"):
             self.assertIn(section, text)
         self.assertIn("/mwd 与 /mwv 等价", text)
+        self.assertIn("/mwdisk", text)
+        self.assertIn("/mwclean [天数|all]", text)
+        self.assertIn("/mwwhoami", text)
         self.assertIn("MW", text)
 
     def test_reflects_settings(self):

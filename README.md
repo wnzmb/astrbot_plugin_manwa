@@ -50,6 +50,9 @@
 | `/mwrand [标签]` | 随机抽一本 |
 | `/mwhis [页码\|clear]` / `/mwhis -all [页码]` | 下载历史；`-all` 管理员查看全部成员 |
 | `/mwsub <漫画ID>` / `/mwsub list` / `/mwsub del <漫画ID>` | 订阅更新 |
+| `/mwdisk` | 管理员查看下载缓存 / ZIP / 数据目录占用与磁盘剩余 |
+| `/mwclean [天数\|all]` | 管理员清理图片缓存；保留 `metadata.json`，二次确认 |
+| `/mwwhoami` | 查看发送者 ID 与 AstrBot 管理员身份 |
 | `/mwdomain [refresh]` | 域名状态：自动刷新时间 + 每个候选的校验结果；`refresh` 立即重抓 |
 | `/mwhelp`、`/mw` | 帮助（两条等价，必选 `<>`、可选 `[]`） |
 | `/mwupdate` | 更新日志 |

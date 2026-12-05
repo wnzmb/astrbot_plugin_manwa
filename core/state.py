@@ -14,6 +14,8 @@ class PluginState:
     subscribe_task: asyncio.Task | None = None
     domain_task: asyncio.Task | None = None
     locks: dict = field(default_factory=dict)
+    # /mwclean 二次确认：key=(sender, umo, days) -> 截止时间
+    pending_cleans: dict = field(default_factory=dict)
 
     def lock(self, name: str) -> asyncio.Lock:
         if name not in self.locks:

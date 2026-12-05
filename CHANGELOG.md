@@ -1,5 +1,14 @@
 # 更新日志
 
+## v0.3.20（2026-12-05）
+
+- 新增管理员命令：
+  - `/mwdisk`：统计下载缓存、ZIP 输出、数据目录占用与磁盘剩余。
+  - `/mwclean [天数|all]`：只删 `downloads/MW*/` 下图片，保留 `metadata.json` 和目录；跳过正在下载的漫画；首次预览，30 秒内再次发送相同命令才删除。
+  - `/mwwhoami`：显示发送者 ID 和 AstrBot 管理员是/否，不引入 `owner_ids`。
+- 新增 `MaintenanceService`、`MaintenanceHandler` 与 `pending_cleans` 运行态。
+- 单测 167 → 176 例（新增磁盘统计、清理安全、身份命令 9 例）。
+
 ## v0.3.19（2026-12-05）
 
 - 帮助页文案对齐 `jm` 的配置展示：

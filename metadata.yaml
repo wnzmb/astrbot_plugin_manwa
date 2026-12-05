@@ -6,7 +6,7 @@ desc: |
   话列表（含每话页数缓存）、整本/单话/批量下载、页段续传、PDF 按页分册、ZIP 按话数合并、
   下载进度与停止、图片缓存复用、下载历史、随机抽漫、订阅更新推送、域名池每日校验刷新、
   群白名单与代理。账号类功能（签到/收藏）因站点使用图形验证码，未实现。
-version: 0.3.19
+version: 0.3.20
 author: wnzmb
 repo: https://github.com/wnzmb/astrbot_plugin_manwa
 astrbot_version: ">=4.0.0"

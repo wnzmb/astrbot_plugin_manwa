@@ -80,6 +80,9 @@ def build_help(settings) -> str:
         "📊 其他：\n"
         "  /mwhis [页码|clear]               下载历史\n"
         "  /mwhis -all [页码]                管理员看全部成员历史\n"
+        "  /mwdisk                           查看缓存磁盘占用（管理员）\n"
+        "  /mwclean [天数|all]               清理图片缓存（管理员，保留 metadata.json）\n"
+        "  /mwwhoami                         查看自己的ID与管理员身份\n"
         "  /mwdomain [refresh]               域名状态；refresh 立即重抓发布页\n"
         "  /mwupdate                         查看更新日志\n"
         "  /mwhelp                           本帮助\n"
@@ -96,6 +99,11 @@ def build_help(settings) -> str:
 
 
 CHANGELOG = """📝 更新日志
+
+v0.3.20
+· 新增 /mwdisk：查看下载缓存、ZIP 输出、数据目录和磁盘剩余
+· 新增 /mwclean [天数|all]：只删图片，保留 metadata.json，二次确认
+· 新增 /mwwhoami：显示发送者 ID 和 AstrBot 管理员身份
 
 v0.3.19
 · 帮助页补详情封面、打包信息、日/小时文件限额，随配置变化

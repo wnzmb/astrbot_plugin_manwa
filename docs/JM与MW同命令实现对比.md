@@ -1,6 +1,6 @@
 # JM / MW 同命令实现对比
 
-对比对象：`astrbot_plugin_jmcomic`（下文简称 **jm**，v0.7.26）与 `astrbot_plugin_manwa`（下文简称 **mw**，v0.3.19）。
+对比对象：`astrbot_plugin_jmcomic`（下文简称 **jm**，v0.7.26）与 `astrbot_plugin_manwa`（下文简称 **mw**，v0.3.20）。
 
 只比较两边都有的命令。每条命令按“用户输入 → 中间提示 → 网络请求 → 磁盘副作用 → 最终输出”的顺序写；随漫画变化的标题、ID、页数、时间等一律用 `{占位符}`。
 
@@ -1541,7 +1541,7 @@ v{版本号}
 - `/mw help`
 - `/mwhelp`
 
-输出 `handlers/system.py` 的 `build_help()`，按“搜索 / 详情 / 下载 / 订阅 / 其他”分组，末尾提示 ID 写法、翻页方式、详情封面、打包信息和文件限额。
+输出 `handlers/system.py` 的 `build_help()`，按“搜索 / 详情 / 下载 / 订阅 / 其他”分组，末尾提示 ID 写法、翻页方式、详情封面、打包信息和文件限额。“其他”里包含 `/mwdisk`、`/mwclean`、`/mwwhoami`。
 
 ### 差异要点
 
@@ -1552,8 +1552,90 @@ v{版本号}
 
 ---
 
+## 17. `mwdisk` / `mwclean` / `mwwhoami`：缓存维护与身份
+
+### `/mwdisk`
+
+权限：`check_permission` + AstrBot 管理员。
+
+先发 `💾 正在统计磁盘占用...`，然后输出：
+
+```text
+💾 缓存磁盘占用
+
+📥 下载缓存（{N} 个漫画目录）
+  图片：{n} 个 / {size}
+  metadata：{n} 个 / {size}
+  合计：{n} 个文件 / {size}
+
+🗂️ ZIP 临时：{n} 个 / {size}
+🗂️ 数据目录：{n} 个 / {size}
+
+💽 磁盘剩余：{free} / {total}
+
+🧹 清理：/mwclean [天数|all]（保留 metadata.json）
+```
+
+统计范围是 `settings.download_dir`、`settings.zip_dir`、`settings.data_dir`；只读，不改文件。
+
+### `/mwclean`
+
+权限：`check_permission` + AstrBot 管理员。
+
+必须显式指定天数或 `all`：
+
+```text
+/mwclean 7
+/mwclean all
+```
+
+不填时只回用法，不会默认删除。第一次只预览：
+
+```text
+🧹 准备清理 {7 天前|全部历史图片}的图片缓存
+预计：{n} 个图片 / {size}
+只会删除图片，metadata.json 会保留。
+⏭️ 活动下载目录将跳过：MW{id}
+
+30 秒内再次发送相同命令确认清理。
+```
+
+30 秒内再次发送同一命令才真正删除，输出：
+
+```text
+🧹 已清理 {label}的图片：{n} 个 / {size}。
+metadata.json 已保留，话页数缓存仍可用。
+```
+
+安全边界：
+
+- 只遍历 `downloads/MW{书号}/`，不会扫共享存储里的其他目录。
+- 只删图片后缀（webp/jpg/jpeg/png/gif），`metadata.json` 和目录结构保留。
+- 正在下载的书号从 `state.active_downloads[*].book_id` 读取并跳过。
+- 删除失败计数并在结果里提示，失败详情写日志。
+
+### `/mwwhoami`
+
+权限：只做 `check_permission`，所有人可用。
+
+```text
+🆔 你的发送者ID：{sender_id}
+👑 AstrBot管理员：{是|否}
+```
+
+不检查 `owner_ids`，mw 没有账号/号主体系，只区分 AstrBot 管理员。
+
+### 与 jm 的差异
+
+- jm 的 `/jmclean` 默认使用 `cache_days`，mw 没有这个配置，所以 mw 必须显式给天数或 `all`，避免误删。
+- jm 清理 `JM*` 目录；mw 只清理 `MW*` 目录，且不会删除目录本身。
+- jm 的 `/jmwhoami` 多一行“JM账号号主”；mw 只显示管理员是/否。
+- `/mwtest` 未实现：mw 没有登录态，域名/代理检查已由 `/mwdomain refresh` 覆盖。
+
+---
+
 ## 附：只在 jm 出现的命令（不在本次“都有”范围）
 
-作者搜索 `/jma`、角色搜索 `/jmr`、原作搜索 `/jmw`、评论 `/jmc`、签到 `/jmcheckin`、用户面板 `/jmme`、收藏 `/jmfav`、诊断 `/jmtest`、磁盘 `/jmdisk`、清理 `/jmclean`、身份 `/jmwhoami`。
+作者搜索 `/jma`、角色搜索 `/jmr`、原作搜索 `/jmw`、评论 `/jmc`、签到 `/jmcheckin`、用户面板 `/jmme`、收藏 `/jmfav`、诊断 `/jmtest`。
 
-mw 独有的是分类浏览 `/mwcat`（带受众 / 地区 / 状态 / 排序筛选），jm 没有同形态命令。
+mw 独有的是分类浏览 `/mwcat`（带受众 / 地区 / 状态 / 排序筛选），以及新增的 `/mwdisk`、`/mwclean`、`/mwwhoami`。
