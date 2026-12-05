@@ -100,6 +100,12 @@ def build_help(settings) -> str:
 
 CHANGELOG = """📝 更新日志
 
+v0.3.23
+· 对抗性审计第三轮修复：裸 IPv6/zone id/IPv4 前导零主机名严格校验
+· 历史条目级损坏过滤，不再在渲染时抛 AttributeError
+· 翻页路由异常捕获并给出友好提示；群 ID 缺失时权限检查 fail-closed
+· 单测 199 → 205 例
+
 v0.3.22
 · 对抗性审计第二轮修复：发送失败/取消时退还已扣文件额度
 · 历史条目损坏时读取路径归一化，不再抛 KeyError

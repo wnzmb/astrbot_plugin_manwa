@@ -41,7 +41,14 @@ class HostNormalizeTest(unittest.TestCase):
     def test_keeps_valid_forms(self):
         self.assertEqual(normalize_host("MANWARP.CC."), "manwarp.cc")
         self.assertEqual(normalize_host("[2001:db8::1]:8443"), "2001:db8::1")
+        self.assertEqual(normalize_host("2001:db8::1"), "2001:db8::1")
+        self.assertEqual(normalize_host("https://[::1]:8443/x"), "::1")
         self.assertEqual(normalize_host("xn--fiqs8s"), "xn--fiqs8s")
+
+    def test_ip_literals_are_strict(self):
+        self.assertEqual(normalize_host("fe80::1%eth0"), "")
+        self.assertEqual(normalize_host("010.1.1.1"), "")
+        self.assertEqual(normalize_host("[::1]extra"), "")
 
 
 class HistorySanitizeTest(unittest.TestCase):

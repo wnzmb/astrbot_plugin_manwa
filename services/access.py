@@ -1,12 +1,28 @@
 """访问控制：群开关、群白名单、管理员判断。"""
 
+_MISSING = object()
+
+
+def _group_id(event):
+    """取群号；平台事件缺方法/抛异常时返回哨兵，由调用方 fail-closed。"""
+    getter = getattr(event, "get_group_id", None)
+    if getter is None:
+        return _MISSING
+    try:
+        return getter()
+    except Exception:
+        return _MISSING
+
 
 class AccessService:
     def __init__(self, settings):
         self.settings = settings
 
     def check_permission(self, event) -> bool:
-        group_id = event.get_group_id()
+        group_id = _group_id(event)
+        if group_id is _MISSING:
+            # 无法判断会话类型时不放行，避免群聊白名单被绕过。
+            return False
         if not group_id:
             return True
         if not self.settings.allow_group:
@@ -16,7 +32,9 @@ class AccessService:
         return True
 
     def permission_denied_text(self, event) -> str:
-        group_id = event.get_group_id()
+        group_id = _group_id(event)
+        if group_id is _MISSING:
+            return "⚠️ 无法确认当前会话类型，请私聊使用"
         if group_id and not self.settings.allow_group:
             return "本插件已关闭群聊使用，请私聊使用"
         return (

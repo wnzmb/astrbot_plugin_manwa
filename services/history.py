@@ -49,23 +49,29 @@ class HistoryService:
             self._save(data)
             return len(current)
 
+    @staticmethod
+    def _dict_items(items) -> list[dict]:
+        """历史条目必须是 dict；容器/条目级损坏都归一掉，避免 handler 调 .get 崩溃。"""
+        if not isinstance(items, list):
+            return []
+        return [item for item in items if isinstance(item, dict)]
+
     def list(self, user_id) -> list[dict]:
         items = self._load().get(str(user_id), [])
+        clean = self._dict_items(items)
         if not isinstance(items, list):
             logger.warning(f"历史条目格式异常，按空列表处理：{user_id}")
-            return []
-        return items
+        elif len(clean) != len(items):
+            logger.warning(f"历史条目含非 dict 项，已忽略 {len(items) - len(clean)} 条：{user_id}")
+        return clean
 
     def load(self) -> dict:
         """返回完整 history.json，供管理员 /mwhis -all 使用。
 
-        损坏的用户条目统一归一成空列表，避免 handler 对 dict/str 做切片。
+        损坏的用户条目统一归一成只含 dict 的列表，避免 handler 对 dict/str 做切片或 .get。
         """
         data = self._load()
-        return {
-            str(key): value if isinstance(value, list) else []
-            for key, value in data.items()
-        }
+        return {str(key): self._dict_items(value) for key, value in data.items()}
 
     def clear(self, user_id) -> None:
         with self._lock:

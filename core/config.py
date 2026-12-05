@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 from dataclasses import dataclass, field
@@ -52,15 +53,39 @@ def _parse_sensitive_map(raw) -> dict[str, str]:
     return result
 
 
+def _valid_ip(host: str) -> str:
+    """严格校验 IP 字面量；带 zone id（`%eth0`）的地址不用于站点域名。"""
+    if not host or "%" in host:
+        return ""
+    try:
+        return str(ipaddress.ip_address(host))
+    except ValueError:
+        return ""
+
+
 def normalize_host(value) -> str:
     """把域名配置规范成纯主机名：去 scheme/路径/端口/userinfo/尾点。
 
     站点只按 https 默认端口访问，端口不参与建模；`manwarp.cc:8080`、
     `https://user:pass@manwarp.cc/x` 这类误填统一收敛到 `manwarp.cc`。
+    IPv6 支持裸地址与 `[addr]:port` 两种写法，但拒绝 zone id。
     """
     text = str(value or "").strip()
     if not text:
         return ""
+
+    # 裸 IPv6 / 方括号 IPv6：不能直接交给 urlsplit，否则会被当成 host:port 截断。
+    if "://" not in text and (text.startswith("[") or text.count(":") >= 2):
+        if text.startswith("["):
+            end = text.find("]")
+            if end < 0:
+                return ""
+            rest = text[end + 1:]
+            if rest and not rest.startswith(":"):
+                return ""
+            return _valid_ip(text[1:end])
+        return _valid_ip(text)
+
     candidate = text if "://" in text else "//" + text
     try:
         host = urlsplit(candidate).hostname or ""
@@ -70,19 +95,15 @@ def normalize_host(value) -> str:
     if not host or "/" in host or "@" in host:
         return ""
     if ":" in host:
-        # IPv6 字面量：urlsplit 已去掉方括号，这里按 IP 校验。
-        import ipaddress
-
-        try:
-            ipaddress.ip_address(host)
-        except ValueError:
-            return ""
-        return host
+        return _valid_ip(host)
     try:
         ascii_host = host.encode("idna").decode("ascii")
     except UnicodeError:
         return ""
     if not re.fullmatch(r"[a-z0-9.-]+", ascii_host):
+        return ""
+    if re.fullmatch(r"\d+(\.\d+){3}", ascii_host) and not _valid_ip(ascii_host):
+        # 拒绝 `010.1.1.1` 这类前导零 IPv4，避免不同栈按八进制解释。
         return ""
     return ascii_host
 

@@ -1,5 +1,6 @@
 """翻页：/mwnext 与「下一页/下页」关键词。"""
 
+from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent
 
 from ..services.pagination import PageEventProxy
@@ -28,8 +29,12 @@ class NavigationHandler:
         if handler is None:
             return
         proxy = PageEventProxy(event, next_command)
-        async for message in handler(proxy):
-            yield message
+        try:
+            async for message in handler(proxy):
+                yield message
+        except Exception as exc:
+            logger.exception(f"翻页路由 {next_command} 失败")
+            yield self.messaging.plain(event, f"❌ 翻页失败，请重新发起列表命令（{type(exc).__name__}）")
 
     async def next(self, event: AstrMessageEvent):
         if not self.access.check_permission(event):
