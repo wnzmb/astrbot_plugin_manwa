@@ -100,6 +100,11 @@ def build_help(settings) -> str:
 
 CHANGELOG = """📝 更新日志
 
+v0.3.24
+· E2E 修复：/mws 纯数字查无此书直接报错，不再回落搜索展示无关结果
+· /mwt 下一页命令改用可还原的拼音（如 renqi），不再显示 <关键词> 占位符
+· 单测 205 → 209 例
+
 v0.3.23
 · 对抗性审计第三轮修复：裸 IPv6/zone id/IPv4 前导零主机名严格校验
 · 历史条目级损坏过滤，不再在渲染时抛 AttributeError

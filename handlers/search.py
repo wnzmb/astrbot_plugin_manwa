@@ -42,7 +42,11 @@ class SearchHandler:
 
         # 站点搜索结果通常是敏感词；命令里不重复写原词，避免命令本身触发违规。
         display_keyword = self.messaging.output_text(event, keyword)
-        next_keyword = keyword if display_keyword == keyword else "<关键词>"
+        if tag_mode:
+            # 标签列表展示的是拼音时，/mwt 可以用拼音还原成原词，下一页命令仍然可执行。
+            next_keyword = display_keyword or "<关键词>"
+        else:
+            next_keyword = keyword if display_keyword == keyword else "<关键词>"
         visible_next_cmd = (
             f"{next_prefix} {next_keyword} {page + 1}" if has_next else ""
         )
@@ -74,15 +78,21 @@ class SearchHandler:
         if not keyword:
             yield self.messaging.plain(event, "关键词不能为空")
             return
-        # 纯数字先当书号试一次
+        # 纯数字先当书号试一次；查不到直接报错，不再回落全站搜索。
+        # 站点对无效数字关键词会返回默认列表，回落会展示与用户输入无关的结果。
         if self.settings.numeric_search_as_album and keyword.isdigit():
             try:
                 comic = await self.catalog.detail(keyword)
-            except Exception:
-                comic = None
+            except Exception as exc:
+                self.pagination.clear(event)
+                yield self.messaging.plain(event, self.catalog.view_error(exc))
+                return
             if comic is not None:
                 yield self.messaging.plain(event, self.catalog.format_detail(comic))
                 return
+            self.pagination.clear(event)
+            yield self.messaging.plain(event, "❌ 查无此本/话，请检查 ID 是否正确")
+            return
         yield self.messaging.plain(
             event,
             f"🔍 全站搜索{self.messaging.output_text(event, keyword)}（第{page}页）...",

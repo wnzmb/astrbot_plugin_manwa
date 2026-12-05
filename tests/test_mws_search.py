@@ -46,12 +46,16 @@ class FakeAccess:
 
 class FakeCatalog:
     search_error = staticmethod(CatalogService.search_error)
+    view_error = staticmethod(CatalogService.view_error)
 
-    def __init__(self, comics=None, has_next=False, exc=None):
+    def __init__(self, comics=None, has_next=False, exc=None, detail_comic=None, detail_exc=None):
         self.comics = comics or []
         self.has_next = has_next
         self.exc = exc
+        self.detail_comic = detail_comic
+        self.detail_exc = detail_exc
         self.search_calls = []
+        self.detail_calls = []
 
     async def search_page(self, keyword, page=1):
         self.search_calls.append((keyword, page))
@@ -63,6 +67,16 @@ class FakeCatalog:
         if self.exc:
             raise self.exc
         return self.comics, self.has_next
+
+    async def detail(self, book_id):
+        self.detail_calls.append(book_id)
+        if self.detail_exc:
+            raise self.detail_exc
+        return self.detail_comic
+
+    @staticmethod
+    def format_detail(comic):
+        return f"详情：{comic.id}"
 
     @staticmethod
     def format_list(title, comics, page, next_cmd="", note=""):
@@ -112,6 +126,13 @@ def collect(handler, event):
     return asyncio.run(run())
 
 
+def collect_tag(handler, event):
+    async def run():
+        return [item async for item in handler.tag(event)]
+
+    return asyncio.run(run())
+
+
 class MwsSearchTest(unittest.TestCase):
     def test_page_must_be_positive_integer(self):
         self.assertEqual(SearchHandler._keyword_page(["魔咒", "2"]), ("魔咒", 2))
@@ -144,6 +165,52 @@ class MwsSearchTest(unittest.TestCase):
         self.assertIn("/mws <关键词> 2", messages[-1])
         self.assertNotIn("/mws 魔咒 2", messages[-1])
         self.assertEqual(pagination.calls[0][0], "/mws 魔咒 2")
+
+    def test_tag_next_command_uses_restorable_pinyin(self):
+        pagination = FakePagination()
+        settings = make_settings(
+            sensitive_filter=True,
+            custom_sensitive_map={"人妻": "renqi"},
+        )
+        catalog = FakeCatalog([Comic(id="1", title="测试")], has_next=True)
+        messages = collect_tag(
+            make_handler(catalog, settings=settings, pagination=pagination),
+            FakeEvent("/mwt 人妻"),
+        )
+        self.assertIn("/mwt renqi 2", messages[-1])
+        self.assertNotIn("/mwt <关键词> 2", messages[-1])
+        self.assertEqual(pagination.calls[0][0], "/mwt 人妻 2")
+
+    def test_numeric_search_miss_does_not_fall_back_to_search(self):
+        catalog = FakeCatalog(detail_exc=ManwaError("未取到 /book/9999999999 的详情"))
+        settings = make_settings(numeric_search_as_album=True)
+        messages = collect(
+            make_handler(catalog, settings=settings),
+            FakeEvent("/mws 9999999999"),
+        )
+        self.assertEqual(messages, ["❌ 查无此本/话，请检查 ID 是否正确"])
+        self.assertEqual(catalog.detail_calls, ["9999999999"])
+        self.assertEqual(catalog.search_calls, [])
+
+    def test_numeric_search_network_error_is_not_reported_as_missing(self):
+        catalog = FakeCatalog(detail_exc=ManwaError("源站不可达：全部域名失败"))
+        settings = make_settings(numeric_search_as_album=True)
+        messages = collect(
+            make_handler(catalog, settings=settings),
+            FakeEvent("/mws 9999999999"),
+        )
+        self.assertIn("❌ 网络请求全部失败", messages[-1])
+        self.assertEqual(catalog.search_calls, [])
+
+    def test_numeric_search_hit_returns_detail_without_search(self):
+        catalog = FakeCatalog(detail_comic=Comic(id="5203", title="测试"))
+        settings = make_settings(numeric_search_as_album=True)
+        messages = collect(
+            make_handler(catalog, settings=settings),
+            FakeEvent("/mws 5203"),
+        )
+        self.assertEqual(messages, ["详情：5203"])
+        self.assertEqual(catalog.search_calls, [])
 
     def test_search_error_is_classified(self):
         catalog = FakeCatalog(exc=ManwaError("源站不可达：全部域名失败"))
