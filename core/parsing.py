@@ -125,8 +125,6 @@ def parse_chapters(page_html: str) -> list[dict]:
 
 def parse_detail(page_html: str) -> dict:
     """详情页字段。缺失的字段一律留空字符串，调用方自己兜底。"""
-    if not isinstance(page_html, str):
-        return {}
     data = {
         "title": "",
         "cover": "",
@@ -138,6 +136,8 @@ def parse_detail(page_html: str) -> dict:
         "update_time": "",
         "tags": [],
     }
+    if not isinstance(page_html, str):
+        return data
 
     match = re.search(
         r'<h1[^>]*class="[^"]*detail-main-info-title[^"]*"[^>]*>(.*?)</h1>',
