@@ -376,6 +376,9 @@ class LibraryHandler:
         args = (event.message_str or "").split()[1:]
         force = any(token.lower() in ("refresh", "update", "刷新", "更新") for token in args)
         if force:
+            if not self.access.is_admin(event):
+                yield self.messaging.plain(event, "⚠️ 只有管理员可以使用 /mwdomain refresh")
+                return
             yield self.messaging.plain(event, "🔄 正在抓发布页并逐个校验（会实际请求每个候选域名）…")
             try:
                 await self.domains.refresh("manual")

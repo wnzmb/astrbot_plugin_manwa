@@ -650,8 +650,20 @@ class DownloadHandler:
                 result["failed"] += len(group)
                 continue
 
+            # 发送前在锁内原子扣减额度，避免“预检通过 → 并发记账”超发；
+            # 打包失败不会走到这里，因此不需要回滚。
+            allowed, _reason = await self.quota.consume_async(1)
+            if not allowed:
+                message = self.quota.block_text(len(groups) - group_index)
+                remaining = resume_expr(groups[group_index:])
+                command = "/mw" if output_format == "pdf" else "/mwzip"
+                if remaining:
+                    message += f"\n稍后继续：{command} {raw} -c {remaining}"
+                yield self.messaging.plain(event, message)
+                result["quota_stopped"] = True
+                break
+
             size_mb = output.stat().st_size / 1024 / 1024
-            await self.quota.record_file_send_async()
             for unit, _folder, _images in entries:
                 self.downloader.add_sent_ranges(
                     sent_ranges, unit.chapter.id, unit.start, unit.end

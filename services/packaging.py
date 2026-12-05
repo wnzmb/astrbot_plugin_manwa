@@ -11,8 +11,10 @@
 
 from __future__ import annotations
 
+import os
 import re
 import time
+import uuid
 import zipfile
 from pathlib import Path
 
@@ -53,6 +55,28 @@ class PackagingService:
         output = Path(output)
         if not output.exists():
             return False
+        # 只有“看起来完整”的旧文件才允许复用：中断留下的半成品
+        # （zip 缺 PK 头、pdf 缺 %PDF 头、0 字节）必须重新生成。
+        try:
+            size = output.stat().st_size
+            if size <= 0:
+                return False
+            with output.open("rb") as handle:
+                head = handle.read(5)
+                suffix = output.suffix.lower()
+                if suffix == ".zip":
+                    # 半成品 zip 往往有 PK 头但缺中央目录结束记录。
+                    handle.seek(max(0, size - 65557))
+                    if b"PK\x05\x06" not in handle.read():
+                        return False
+                elif suffix == ".pdf":
+                    if not head.startswith(b"%PDF"):
+                        return False
+                    handle.seek(max(0, size - 2048))
+                    if b"%%EOF" not in handle.read():
+                        return False
+        except OSError:
+            return False
         if not source_dirs:
             return True
         try:
@@ -68,9 +92,21 @@ class PackagingService:
             return False
 
     def _temp_dir(self, kind: str) -> Path:
-        path = self.settings.zip_dir / f".tmp_{kind}_{int(time.time() * 1000)}"
+        path = self.settings.zip_dir / f".tmp_{kind}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}"
         path.mkdir(parents=True, exist_ok=True)
         return path
+
+    @staticmethod
+    def _output_temp(output_path: Path) -> Path:
+        """输出先写同目录临时文件，成功后再原子替换，避免半成品被当成成品。"""
+        output_path = Path(output_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        return output_path.with_name(f".{output_path.name}.{uuid.uuid4().hex}.tmp")
+
+    @staticmethod
+    def _publish(temp_path: Path, output_path: Path) -> Path:
+        os.replace(temp_path, output_path)
+        return output_path
 
     def _to_jpeg(self, source: Path, position: int, temp: Path) -> Path:
         """img2pdf 只吃 JPEG/PNG；webp 必须转。已经是 jpg 的直接复用。"""
@@ -180,6 +216,7 @@ class PackagingService:
             return None
 
         temp = self._temp_dir("pdf")
+        temp_out = self._output_temp(output_path)
         cover_path = None
         try:
             jpgs = [self._to_jpeg(path, index, temp) for index, path in enumerate(pages)]
@@ -202,16 +239,16 @@ class PackagingService:
                     if metadata.get(key)
                 }
                 try:
-                    with output_path.open("wb") as handle:
+                    with temp_out.open("wb") as handle:
                         img2pdf.convert([str(path) for path in jpgs], outputstream=handle, **kwargs)
-                    return output_path
                 except TypeError:
-                    output_path.write_bytes(
+                    temp_out.write_bytes(
                         img2pdf.convert([str(path) for path in jpgs], **kwargs)
                     )
-                    return output_path
                 except Exception as exc:
                     logger.warning(f"img2pdf 合成失败，回退 Pillow：{exc}")
+                else:
+                    return self._publish(temp_out, output_path)
 
             from PIL import Image
 
@@ -225,8 +262,8 @@ class PackagingService:
                 if not opened:
                     return None
                 first, rest = opened[0], opened[1:]
-                first.save(output_path, "PDF", save_all=True, append_images=rest, resolution=150)
-                return output_path
+                first.save(temp_out, "PDF", save_all=True, append_images=rest, resolution=150)
+                return self._publish(temp_out, output_path)
             finally:
                 for image in opened:
                     try:
@@ -234,6 +271,10 @@ class PackagingService:
                     except Exception:
                         pass
         finally:
+            try:
+                temp_out.unlink(missing_ok=True)
+            except OSError:
+                pass
             self._cleanup(temp)
 
     # ---------------- ZIP ----------------
@@ -243,14 +284,22 @@ class PackagingService:
             return output_path
         if not any(images for images, _ in entries):
             return None
-        with zipfile.ZipFile(output_path, "w", zipfile.ZIP_DEFLATED) as archive:
-            for images, arc_dir in entries:
-                for image in images:
-                    arc_name = f"{arc_dir}/{image.name}" if arc_dir else image.name
-                    archive.write(image, arc_name)
-            if info_text:
-                archive.writestr("漫画信息.txt", str(info_text).encode("utf-8"))
-        return output_path
+        temp_out = self._output_temp(output_path)
+        try:
+            with zipfile.ZipFile(temp_out, "w", zipfile.ZIP_DEFLATED) as archive:
+                for images, arc_dir in entries:
+                    for image in images:
+                        arc_name = f"{arc_dir}/{image.name}" if arc_dir else image.name
+                        archive.write(image, arc_name)
+                if info_text:
+                    archive.writestr("漫画信息.txt", str(info_text).encode("utf-8"))
+            return self._publish(temp_out, output_path)
+        except Exception:
+            try:
+                temp_out.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
 
     # ---------------- 命名 ----------------
     @staticmethod
@@ -307,8 +356,14 @@ class PackagingService:
 
     @staticmethod
     def zip_arc_dir(unit) -> str:
-        """ZIP 内话目录：P{章节id}_第{话序号}话（页段再加 _p起始-结束）。"""
-        arc_dir = f"P{unit.chapter.id}_第{unit.index}话"
+        """ZIP 内话目录：P{章节id}_第{话序号}话（页段再加 _p起始-结束）。
+
+        章节 id 来自站点解析，正常是数字；这里仍做一次非法字符清洗，
+        不依赖 zipfile 对 `../` 的归一化行为。
+        """
+        chapter_id = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", str(unit.chapter.id)).strip(" .")
+        chapter_id = chapter_id.replace("..", "_")[:40] or "unknown"
+        arc_dir = f"P{chapter_id}_第{int(unit.index)}话"
         if unit.partial:
             arc_dir += f"_p{unit.start:03d}-{unit.end:03d}"
         return arc_dir

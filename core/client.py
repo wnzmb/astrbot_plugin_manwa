@@ -12,12 +12,13 @@ from __future__ import annotations
 import asyncio
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import aiohttp
 from astrbot.api import logger
 
 from . import parsing
-from .config import DEFAULT_DOMAIN, PluginSettings
+from .config import DEFAULT_DOMAIN, PluginSettings, normalize_host
 from .crypto import decrypt_image
 from .models import Chapter, Comic
 
@@ -57,15 +58,22 @@ class ManwaClient:
                 return self._session
             connector = None
             proxy = (self.settings.proxy_url or "").strip()
-            if self.settings.use_proxy and proxy.lower().startswith("socks"):
-                try:
-                    from aiohttp_socks import ProxyConnector
+            if self.settings.use_proxy and proxy:
+                if proxy.lower().startswith("socks"):
+                    try:
+                        from aiohttp_socks import ProxyConnector
 
-                    connector = ProxyConnector.from_url(proxy)
-                except Exception as exc:  # 依赖缺失时明确报错，不要静默直连
-                    raise ManwaError(
-                        f"SOCKS 代理需要 aiohttp-socks 依赖：{exc}"
-                    ) from exc
+                        connector = ProxyConnector.from_url(proxy)
+                    except Exception as exc:  # 依赖缺失时明确报错，不要静默直连
+                        raise ManwaError(
+                            f"SOCKS 代理需要 aiohttp-socks 依赖：{exc}"
+                        ) from exc
+                else:
+                    parsed = urlsplit(proxy)
+                    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+                        raise ManwaError(
+                            f"代理地址无效：{proxy}（需要 http://host:port 或 socks5://host:port）"
+                        )
             timeout = aiohttp.ClientTimeout(total=self.settings.request_timeout)
             self._session = aiohttp.ClientSession(
                 timeout=timeout,
@@ -98,8 +106,7 @@ class ManwaClient:
         """注入已校验的域名；只追加，不覆盖用户配置的主域名。"""
         ordered: list[str] = []
         for item in hosts or []:
-            host = str(item or "").strip().lower().strip("/")
-            host = host.replace("https://", "").replace("http://", "")
+            host = normalize_host(item)
             if host and host not in ordered:
                 ordered.append(host)
         self.dynamic_hosts = ordered

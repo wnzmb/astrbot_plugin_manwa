@@ -63,6 +63,7 @@ class MaintenanceHandler:
                     f"\n📥 {item['label']}（{item['albums']} 个漫画目录）\n"
                     f"  图片：{item['images']} 个 / {self.maintenance.human_size(item['image_bytes'])}\n"
                     f"  metadata：{item['metadata']} 个 / {self.maintenance.human_size(item['metadata_bytes'])}\n"
+                    f"  半成品：{item.get('temps', 0)} 个 / {self.maintenance.human_size(item.get('temp_bytes', 0))}\n"
                     f"  合计：{item['files']} 个文件 / {self.maintenance.human_size(item['bytes'])}"
                 )
             else:
@@ -91,6 +92,12 @@ class MaintenanceHandler:
             yield self.messaging.plain(event, self._clean_usage())
             return
 
+        # 顺手淘汰已过期的待确认项，避免长期运行时字典只增不减。
+        now = time.time()
+        for key, expires_at in list(self.state.pending_cleans.items()):
+            if not expires_at or expires_at <= now:
+                self.state.pending_cleans.pop(key, None)
+
         token = str(args[1]).strip().lower()
         if token in ("all", "-all"):
             days = None
@@ -103,7 +110,6 @@ class MaintenanceHandler:
             return
 
         key = self._clean_key(event, days)
-        now = time.time()
         pending = self.state.pending_cleans.get(key)
         if pending and pending > now:
             self.state.pending_cleans.pop(key, None)

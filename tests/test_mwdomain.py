@@ -27,6 +27,10 @@ class FakeAccess:
     def permission_denied_text(_event):
         return "denied"
 
+    @staticmethod
+    def is_admin(_event):
+        return True
+
 
 class FakeMessaging:
     @staticmethod

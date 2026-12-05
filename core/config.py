@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 DEFAULT_DOMAIN = "manwarp.cc"
 # 只保留实测可用的内置域名。manwarv.cc / manwart.cc / manwaro.cc 三个 2026-12 实测
@@ -48,6 +49,26 @@ def _parse_sensitive_map(raw) -> dict[str, str]:
         if word and value:
             result[word] = value
     return result
+
+
+def normalize_host(value) -> str:
+    """把域名配置规范成纯主机名：去 scheme/路径/端口/userinfo/尾点。
+
+    站点只按 https 默认端口访问，端口不参与建模；`manwarp.cc:8080`、
+    `https://user:pass@manwarp.cc/x` 这类误填统一收敛到 `manwarp.cc`。
+    """
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    candidate = text if "://" in text else "//" + text
+    try:
+        host = urlsplit(candidate).hostname or ""
+    except ValueError:
+        return ""
+    host = host.strip().lower().strip(".")
+    if not host or "/" in host or "@" in host:
+        return ""
+    return host
 
 
 def _split(value) -> list[str]:
@@ -118,10 +139,9 @@ class PluginSettings:
         """只返回用户显式配置的域名（不含内置兜底），用于 /mwdomain 展示。"""
         result: list[str] = []
         for item in [*_split(self.domain), *self.extra_domains]:
-            item = (item or "").strip().strip("/")
-            item = item.replace("https://", "").replace("http://", "")
-            if item and item not in result:
-                result.append(item)
+            host = normalize_host(item)
+            if host and host not in result:
+                result.append(host)
         return result
 
     @property
@@ -129,10 +149,9 @@ class PluginSettings:
         """配置优先，内置域名兜底，去重保序；domain 本身支持逗号分隔多个。"""
         result: list[str] = []
         for item in [*self.custom_domains, *BUILTIN_DOMAINS]:
-            item = (item or "").strip().strip("/")
-            item = item.replace("https://", "").replace("http://", "")
-            if item and item not in result:
-                result.append(item)
+            host = normalize_host(item)
+            if host and host not in result:
+                result.append(host)
         return result
 
     @property
@@ -155,13 +174,20 @@ class PluginSettings:
         config = config or {}
         plugin_dir = Path(plugin_dir)
         # data/plugins/<plugin> -> data/plugin_data/<plugin>
-        data_dir = plugin_dir.parent.parent / "plugin_data" / "astrbot_plugin_manwa"
+        data_dir = (plugin_dir.parent.parent / "plugin_data" / "astrbot_plugin_manwa").resolve()
 
         storage_raw = str(config.get("storage_dir", "") or "").strip()
         if storage_raw:
             storage_root = Path(os.path.expanduser(storage_raw))
             if not storage_root.is_absolute():
-                storage_root = (data_dir / storage_root).resolve()
+                # 相对路径必须落在插件数据目录内；`..` 逃逸时回退默认目录。
+                candidate = (data_dir / storage_root).resolve()
+                data_root = data_dir
+                try:
+                    candidate.relative_to(data_root)
+                except ValueError:
+                    candidate = data_root
+                storage_root = candidate
         else:
             storage_root = data_dir
 

@@ -83,7 +83,7 @@ def build_help(settings) -> str:
         "  /mwdisk                           查看缓存磁盘占用（管理员）\n"
         "  /mwclean [天数|all]               清理图片缓存（管理员，保留 metadata.json）\n"
         "  /mwwhoami                         查看自己的ID与管理员身份\n"
-        "  /mwdomain [refresh]               域名状态；refresh 立即重抓发布页\n"
+        "  /mwdomain [refresh]               域名状态；refresh（管理员）立即重抓发布页\n"
         "  /mwupdate                         查看更新日志\n"
         "  /mwhelp                           本帮助\n"
         "━━━━━━━━━━━━━━━\n"
@@ -99,6 +99,15 @@ def build_help(settings) -> str:
 
 
 CHANGELOG = """📝 更新日志
+
+v0.3.21
+· 对抗性审计第一轮修复：清理 junction 越界、半成品 PDF/ZIP 复用、限额并发超发
+· 下载产物先写临时文件再原子替换；中断残留不再被当成成品发送
+· 插件停用/重载时取消在途下载任务；失败残留 .part 纳入 /mwclean 与 /mwdisk
+· 封面原图改存本插件 downloads/MW{id}，不再写 jmcomic 目录
+· /mwdomain refresh 仅限管理员；域名配置统一规范成纯主机名
+· 修复历史条目损坏时的 AttributeError；ZIP 内目录名增加非法字符清洗
+· 单测 176 → 191 例
 
 v0.3.20
 · 新增 /mwdisk：查看下载缓存、ZIP 输出、数据目录和磁盘剩余

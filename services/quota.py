@@ -138,12 +138,33 @@ class QuotaService:
             self._save(data)
             return True, ""
 
+    def release(self, count: int = 1) -> None:
+        """释放已扣减但最终没有发送的额度（例如打包失败/取消）。"""
+        count = max(0, int(count))
+        if count <= 0:
+            return
+        with self._lock:
+            data = self._load()
+            day_key, hour_key = self._keys()
+            day_used = data.get("day", {}).get(day_key, 0)
+            hour_used = data.get("hour", {}).get(hour_key, 0)
+            data.setdefault("day", {})[day_key] = max(0, int(day_used or 0) - count)
+            data.setdefault("hour", {})[hour_key] = max(0, int(hour_used or 0) - count)
+            self._trim(data)
+            self._save(data)
+
     # ---------------- asyncio 包装 ----------------
     async def file_quota_async(self) -> dict:
         return await asyncio.to_thread(self.file_quota)
 
     async def record_file_send_async(self, count: int = 1) -> None:
         await asyncio.to_thread(self.record_file_send, count)
+
+    async def consume_async(self, count: int = 1) -> tuple[bool, str]:
+        return await asyncio.to_thread(self.consume, count)
+
+    async def release_async(self, count: int = 1) -> None:
+        await asyncio.to_thread(self.release, count)
 
     async def status_text_async(self) -> str:
         return await asyncio.to_thread(self.status_text)

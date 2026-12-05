@@ -167,7 +167,7 @@ domain_refresh_hours, list_page_limit, jpeg_quality
 2. 请求 `/book/{漫画ID}`，用 SSR 正则解析标题、作者、状态、地区、类型、标签、更新时间、话列表。
 3. 只给前 10 话补页数；每话请求章节页，`asyncio.gather` 并发；之后后台预取 2 页。
 4. ID 先规范化再校验：支持 `MW` / `A` 前缀，去前缀后必须是纯数字；`abc552481` 这类脏输入直接拒绝，不再先请求再报错。若传入的是章节 ID（例如 `mwv 31530507`），用紧凑提示告知所属漫画，而不是报“已下架”。
-5. 详情发出后下载封面，**原图存到** `{插件数据目录}\astrbot_plugin_jmcomic\downloads\MW{漫画ID}\cover.{后缀}`，再转成临时 `MW{漫画ID}_封面.pdf` 发送，发完只删 PDF，保留封面原图，方便 `/jmclean` 一并清理。全局 `send_cover=false` 或单次 `-pic` 时不下载、不发送。
+5. 详情发出后下载封面，**原图存到本插件自己的** `{下载目录}\MW{漫画ID}\cover.{后缀}`，再转成临时 `MW{漫画ID}_封面.pdf` 发送，发完只删 PDF，保留封面原图，由 `/mwclean` 按图片一并清理；不再写 jmcomic 的目录。全局 `send_cover=false` 或单次 `-pic` 时不下载、不发送。
 
 选项：
 
@@ -238,7 +238,7 @@ domain_refresh_hours, list_page_limit, jpeg_quality
 - 章节标题、作者、标签分别跟随 `convert_title` / `convert_author` / `convert_tags` 做繁转简。
 - `-tag` 只隐藏标签行，不影响 `📋 分类`。
 - 详情底部固定为 `💡 /mwlist ... 话列表 | /mw ... PDF | /mwzip ... ZIP`。
-- 封面原图存到 `{插件数据目录}\astrbot_plugin_jmcomic\downloads\MW{漫画ID}\cover.{后缀}`；发送的 `MW{漫画ID}_封面.pdf` 是临时文件，发完删除。
+- 封面原图存到本插件 `{下载目录}\MW{漫画ID}\cover.{后缀}`；发送的 `MW{漫画ID}_封面.pdf` 是临时文件，发完删除。v0.3.21 起不再写入 jmcomic 数据目录，避免跨插件生命周期耦合。
 - 全局 `send_cover=false` 时不发封面；单次 `-pic` 仍可临时关闭。
 
 ### 差异要点
@@ -251,7 +251,7 @@ domain_refresh_hours, list_page_limit, jpeg_quality
 | 空值处理 | 作者/标签/人物/作品为空显示“无” | 作者/标签为空显示“无”；人物/作品无此数据 |
 | 总页数 | 一定有一行，缺失显示“未知” | 一定有一行；全量/已抓取/未知三种状态 |
 | 话列表提示 | `仅显示前10话` + “前方编号为网站话序号” | 同左 |
-| 封面 | 默认发 `JM{id}_封面.pdf`；`send_cover=false` 可全局关闭 | 默认发 `MW{id}_封面.pdf`；`send_cover=false` 可全局关闭；原图存到 jmcomic 的 `downloads/MW{id}/cover.{后缀}`，供 `/jmclean` 清理 |
+| 封面 | 默认发 `JM{id}_封面.pdf`；`send_cover=false` 可全局关闭 | 默认发 `MW{id}_封面.pdf`；`send_cover=false` 可全局关闭；原图存本插件 `downloads/MW{id}/cover.{后缀}`，由 `/mwclean` 清理（v0.3.21 起不再写 jmcomic 目录） |
 | 分隔线 | 有 | 有，顶部/基础信息后/简介前/话列表前后 |
 | 选项 | 5 个 | 3 个：`-author`、`-tag`、`-pic`；人物/作品无数据，不提供 `-work`/`-role` |
 | 章节 ID 误用 | 紧凑提示 + 所属漫画 | `mwv`/`mwlist` 均为紧凑提示 + 所属漫画 |
@@ -1478,11 +1478,13 @@ P{章节ID}_第{话序号}话_p031-050/031.webp
 
 然后重新抓发布页、逐个探测、写 `{数据目录}\domains.json`，再输出上面的状态。状态读取失败时输出 `⚠️ 获取域名状态失败：{类型}: {内容}`。
 
+v0.3.21 起 `refresh` 分支需要 AstrBot 管理员身份；普通成员只读查看域名状态。未授权时输出 `⚠️ 只有管理员可以使用 /mwdomain refresh`，不会发起任何外呼。
+
 ### 差异要点
 
 - jm 分 API / HTML 两套域名列表；mw 只有一套站点域名池。
 - jm 不显示延迟和自动更新时间；mw 显示上次刷新时间、每候选的校验结论。
-- mw 支持 `refresh` 手动重抓；jm 的域名由库自动更新。
+- mw 支持 `refresh` 手动重抓；jm 的域名由库自动更新。mw 的 `refresh` 自 v0.3.21 起仅限管理员。
 - 首条提示、自定义域名行、状态读取异常兜底已与 jm 对齐。
 
 ---

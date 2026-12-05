@@ -81,7 +81,7 @@ ID 统一按 `MW<数字>` 展示（如 `[MW552481]`），填命令时只写数�
 
 ### mwv 封面缓存
 
-- `mwv` 默认下载封面（受 `send_cover` 控制），原图存到 `plugin_data/astrbot_plugin_jmcomic/downloads/MW{书号}/cover.{后缀}`，和 jmcomic 的下载缓存同级，`/jmclean` 会按图片一并清理。
+- `mwv` 默认下载封面（受 `send_cover` 控制），原图存到本插件 `downloads/MW{书号}/cover.{后缀}`，由 `/mwclean` 按图片一并清理。
 - 发送时转成临时 `MW{书号}_封面.pdf`，发完只删 PDF，保留原图。
 - `-pic` 不下载、不保存、不发送封面。
 
@@ -113,7 +113,7 @@ python -m unittest discover -s tests -t . -v
 
 - 默认会去 `D:\Program Files\AstrBot\backend\app` 找 `astrbot` 包；装在别处就设环境变量 `ASTRBOT_APP=<AstrBot>/backend/app`。
 - 测试会自动切到临时目录跑，不会在仓库里生成 `./data`。
-- 覆盖（115 例）：HTML 解析（卡片/详情/话/正文图/三榜）、AES 解密、`-c` 话与页段表达式、逐目标参数解析、敏感词替换与拼音还原、帮助文案、`MW<id>` 输出格式、发布页域名解析与域名池校验、话页数缓存与复用、详情页 jmv 版式/总页数/空作者空标签/错误分级、`mwv`/`mwlist` ID 归一化与封面开关、`mws` 页码严格校验/中间提示/清翻页会话/最后一页/敏感词占位/错误分级、`mwrank` 中间提示/严格页码/重复参数/超页/错误分级/翻页路由、话列表 jmlist 版式与 QQ 违规检测、`chapter_list` 直接发送、翻页 `total_pages`、分册规划与命名、续传表达式、限额状态、缓存完整性、配置默认值与钳制。
+- 覆盖（191 例）：HTML 解析（卡片/详情/话/正文图/三榜）、AES 解密、`-c` 话与页段表达式、逐目标参数解析、敏感词替换与拼音还原、帮助文案、`MW<id>` 输出格式、发布页域名解析与域名池校验、话页数缓存与复用、详情页 jmv 版式/总页数/空作者空标签/错误分级、`mwv`/`mwlist` ID 归一化与封面开关、`mws` 页码严格校验/中间提示/清翻页会话/最后一页/敏感词占位/错误分级、`mwrank` 中间提示/严格页码/重复参数/超页/错误分级/翻页路由、话列表 jmlist 版式与 QQ 违规检测、`chapter_list` 直接发送、翻页 `total_pages`、分册规划与命名、续传表达式、限额状态、缓存完整性、配置默认值与钳制、审计修复回归（链接越界/半成品复用/原子限额/封面归属/路径与域名规范化）。
 - 端到端（真站点 + ChatUI）仍按 `docs/测试流程.md` 手工跑。
 
 ## 数据目录
@@ -143,7 +143,7 @@ data/plugin_data/astrbot_plugin_manwa/
 | [venera-configs](https://github.com/venera-app/venera-configs) / [wnzmb/venera-configs-wujiajun](https://github.com/wnzmb/venera-configs-wujiajun) | `manwaba.js`（mwuu JSON API 版）与 `manwa.js`（SSR 版）两份源配置，前期摸站点结构和字段的主要依据；实验产物 `manwa.v2.js` 就是这条线 |
 | [AstrBot](https://github.com/AstrBotDevs/AstrBot) | 插件框架本身：`Star` / `register` / `filter` / `MessageChain` / `AstrBotConfig` |
 
-依赖库：`aiohttp`、`img2pdf`、`Pillow`、`pycryptodome`、`zhconv`、`pypinyin`、`aiohttp-socks`。
+依赖库：`aiohttp`、`img2pdf`、`Pillow`、`pycryptodome`、`zhconv`、`aiohttp-socks`。
 
 ## 已知限制
 

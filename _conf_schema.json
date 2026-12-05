@@ -10,7 +10,7 @@
     "type": "string",
     "default": "",
     "description": "下载存储目录",
-    "hint": "留空=插件数据目录下 downloads/zips。填相对路径按插件数据目录解析，也可填绝对路径。"
+    "hint": "留空=插件数据目录下 downloads/zips。填相对路径按插件数据目录解析（不允许用 .. 跳出该目录），也可填绝对路径。"
   },
   "use_proxy": {
     "type": "bool",

@@ -7,6 +7,8 @@ import json
 import threading
 from pathlib import Path
 
+from astrbot.api import logger
+
 
 class HistoryService:
     def __init__(self, settings):
@@ -34,11 +36,18 @@ class HistoryService:
         with self._lock:
             data = self._load()
             key = str(user_id)
-            data.setdefault(key, []).insert(0, item)
+            current = data.get(key)
+            if not isinstance(current, list):
+                # 损坏/旧格式条目不能直接 .insert；重置为该用户的新列表。
+                if current is not None:
+                    logger.warning(f"历史条目格式异常，已重置：{key}")
+                current = []
+            current.insert(0, item)
             if self.settings.history_max > 0:
-                data[key] = data[key][: self.settings.history_max]
+                current = current[: self.settings.history_max]
+            data[key] = current
             self._save(data)
-            return len(data[key])
+            return len(current)
 
     def list(self, user_id) -> list[dict]:
         return self._load().get(str(user_id), [])

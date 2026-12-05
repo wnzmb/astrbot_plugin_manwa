@@ -131,16 +131,11 @@ class AlbumHandler:
                 yield message
 
     async def _send_cover(self, event, comic):
-        """封面存到 jmcomic 的 downloads/MW{id}，转 PDF 发送；PDF 发完即删。"""
+        """封面存到本插件自己的 downloads/MW{id}，转 PDF 发送；PDF 发完即删。"""
         if not comic.cover:
             return
         suffix = Path(urlsplit(comic.cover).path).suffix or ".webp"
-        cover_dir = (
-            self.settings.data_dir.parent
-            / "astrbot_plugin_jmcomic"
-            / "downloads"
-            / f"MW{comic.id}"
-        )
+        cover_dir = self.settings.download_dir / f"MW{comic.id}"
         cover_path = cover_dir / f"cover{suffix}"
         cover_pdf = self.settings.data_dir / f"MW{comic.id}_封面.pdf"
         try:

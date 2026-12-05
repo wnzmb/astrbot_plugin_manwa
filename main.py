@@ -286,6 +286,20 @@ class ManwaPlugin(Star):
             logger.info(f"订阅更新检查已启动，间隔 {self.settings.subscribe_interval} 秒")
 
     async def terminate(self):
+        # 先取消在途下载协程，避免重载后残留任务对着已关闭的 aiohttp 会话跑。
+        pending: list[asyncio.Task] = []
+        for tasks in list(self.state.download_tasks.values()):
+            for task in list(tasks):
+                try:
+                    if task is not None and not task.done():
+                        task.cancel()
+                        pending.append(task)
+                except Exception:
+                    continue
+        self.state.download_tasks.clear()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+
         for name, label in (("subscribe_task", "订阅检查"), ("domain_task", "域名刷新")):
             task = getattr(self.state, name, None)
             setattr(self.state, name, None)

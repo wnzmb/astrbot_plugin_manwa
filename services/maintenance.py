@@ -15,6 +15,15 @@ from astrbot.api import logger
 IMAGE_SUFFIXES = {".webp", ".jpg", ".jpeg", ".png", ".gif"}
 
 
+def _is_within(path: Path, root: Path) -> bool:
+    """判断 path 是否在 root 之内（两者都应已 resolve）。"""
+    try:
+        path.relative_to(root)
+        return True
+    except ValueError:
+        return False
+
+
 class MaintenanceService:
     def __init__(self, settings):
         self.settings = settings
@@ -30,15 +39,35 @@ class MaintenanceService:
 
     @staticmethod
     def _iter_files(root):
+        """遍历 root 内文件，不跟随目录 junction/符号链接，越界目录直接跳过。"""
         root = Path(root)
         if not root.exists():
             return
-        for path in root.rglob("*"):
+        try:
+            root_resolved = root.resolve()
+        except OSError:
+            return
+        stack = [root]
+        while stack:
+            current = stack.pop()
             try:
-                if path.is_file() and not path.is_symlink():
-                    yield path
+                entries = list(current.iterdir())
             except OSError:
                 continue
+            for path in entries:
+                try:
+                    if path.is_symlink():
+                        continue
+                    resolved = path.resolve()
+                    if not _is_within(resolved, root_resolved):
+                        logger.warning(f"跳过越界缓存路径：{path} -> {resolved}")
+                        continue
+                    if path.is_dir():
+                        stack.append(path)
+                    elif path.is_file():
+                        yield path
+                except OSError:
+                    continue
 
     @staticmethod
     def _iter_top_files(root):
@@ -70,6 +99,8 @@ class MaintenanceService:
             image_bytes = 0
             metadata = 0
             metadata_bytes = 0
+            temps = 0
+            temp_bytes = 0
             iterator = (
                 self._iter_top_files(root)
                 if label == "数据目录"
@@ -88,6 +119,9 @@ class MaintenanceService:
                 elif path.name == "metadata.json":
                     metadata += 1
                     metadata_bytes += size
+                elif path.name.endswith(".part"):
+                    temps += 1
+                    temp_bytes += size
             albums = 0
             if label == "下载缓存" and root.exists():
                 try:
@@ -106,6 +140,8 @@ class MaintenanceService:
                 "image_bytes": image_bytes,
                 "metadata": metadata,
                 "metadata_bytes": metadata_bytes,
+                "temps": temps,
+                "temp_bytes": temp_bytes,
                 "albums": albums,
             })
 
@@ -116,12 +152,23 @@ class MaintenanceService:
         return report, usage
 
     def _album_dirs(self):
-        """只遍历本插件的 `MW{书号}` 缓存目录，避免误扫共享存储里的其他目录。"""
+        """只遍历本插件的 `MW{书号}` 缓存目录，跳过链接与越界目录。"""
         root = Path(self.settings.download_dir)
         if not root.exists():
             return
+        try:
+            root_resolved = root.resolve()
+        except OSError:
+            return
         for album_dir in root.iterdir():
             try:
+                if album_dir.is_symlink():
+                    logger.warning(f"跳过缓存目录链接：{album_dir}")
+                    continue
+                resolved = album_dir.resolve()
+                if not _is_within(resolved, root_resolved):
+                    logger.warning(f"跳过越界缓存目录：{album_dir} -> {resolved}")
+                    continue
                 if (
                     album_dir.is_dir()
                     and not album_dir.name.startswith(".")
@@ -154,11 +201,9 @@ class MaintenanceService:
             if album_id and album_id in active:
                 skipped_active.append(album_dir.name)
                 continue
-            for path in album_dir.rglob("*"):
+            for path in self._iter_files(album_dir):
                 try:
-                    if not path.is_file() or path.is_symlink():
-                        continue
-                    if path.suffix.lower() not in IMAGE_SUFFIXES:
+                    if not self._is_cleanable(path):
                         continue
                     if cutoff is not None and path.stat().st_mtime >= cutoff:
                         continue
@@ -167,6 +212,11 @@ class MaintenanceService:
                 except OSError:
                     continue
         return {"files": files, "bytes": total, "skipped_active": skipped_active}
+
+    @staticmethod
+    def _is_cleanable(path: Path) -> bool:
+        """图片与中断残留的 `.part` 都属于可清理对象；metadata.json 永不匹配。"""
+        return path.suffix.lower() in IMAGE_SUFFIXES or path.name.endswith(".part")
 
     def clean(self, days, active_album_ids=None):
         """删除符合条件的图片文件，保留 metadata.json 和目录。"""
@@ -181,11 +231,9 @@ class MaintenanceService:
             if album_id and album_id in active:
                 skipped_active.append(album_dir.name)
                 continue
-            for path in album_dir.rglob("*"):
+            for path in self._iter_files(album_dir):
                 try:
-                    if not path.is_file() or path.is_symlink():
-                        continue
-                    if path.suffix.lower() not in IMAGE_SUFFIXES:
+                    if not self._is_cleanable(path):
                         continue
                     if cutoff is not None and path.stat().st_mtime >= cutoff:
                         continue
