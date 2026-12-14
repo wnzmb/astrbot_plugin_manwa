@@ -97,6 +97,9 @@ def build_help(settings) -> str:
 
 
 
+# /mwupdate 的更新日志。维护约定（见 docs/版本与缺陷记录.md §3.2 T12）：
+# 每发一版在顶部追加一个 `vX.Y.Z` 段 + 1~3 行用户可见变化即可，
+# 不要为了「读 CHANGELOG.md」改造这个常量（打包后路径不可靠），也不要删这个命令。
 CHANGELOG = """📝 更新日志
 
 v0.3.27
