@@ -620,7 +620,6 @@ class DownloadHandler:
                 if self.settings.include_info_page
                 else None
             )
-            image_paths = [image for _unit, _folder, images in entries for image in images]
             try:
                 if output_format == "pdf":
                     pdf_metadata = {

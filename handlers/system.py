@@ -2,7 +2,6 @@
 
 from astrbot.api.event import AstrMessageEvent
 
-from ..core.config import AREA_OPTIONS, END_OPTIONS, GENDER_OPTIONS, SORT_OPTIONS
 from ..core.version import VERSION
 
 
