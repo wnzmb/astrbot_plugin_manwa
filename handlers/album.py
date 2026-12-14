@@ -70,7 +70,7 @@ class AlbumHandler:
             yield self.messaging.plain(
                 event,
                 "用法：/mwv <漫画ID> [-author] [-tag] [-pic]\n"
-                "示例：/mwv 552481 -author -pic\n"
+                "示例：/mwv 552481　/mwv 552481 -author -pic\n"
                 "-author 不带作者 | -tag 不带标签 | -pic 不发封面",
             )
             return
@@ -79,7 +79,8 @@ class AlbumHandler:
             yield self.messaging.plain(
                 event,
                 f"❌ 漫画ID必须是数字：{args[1]}\n"
-                "示例：/mwv 552481 或 /mwv 552481 -author -pic",
+                "示例：/mwv 552481 或 /mwv 552481 -author -pic\n"
+                "章节ID 请用 /mw <章节id> 下载。",
             )
             return
         display_id = raw
@@ -163,13 +164,18 @@ class AlbumHandler:
             return
         args = (event.message_str or "").split()
         if len(args) < 2:
-            yield self.messaging.plain(event, "用法：/mwlist <漫画ID> [页码]")
+            yield self.messaging.plain(
+                event,
+                "用法：/mwlist <漫画ID> [页码]\n"
+                "示例：/mwlist 552481　/mwlist 552481 2",
+            )
             return
         raw = self._normalize_id(args[1])
         if not raw:
             yield self.messaging.plain(
                 event,
                 f"❌ 漫画ID必须是数字：{args[1]}\n"
+                "示例：/mwlist 552481 2\n"
                 "章节ID请用 /mw <章节id> 下载",
             )
             return

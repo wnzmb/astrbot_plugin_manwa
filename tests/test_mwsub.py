@@ -157,7 +157,8 @@ class SubscriptionServiceTest(unittest.TestCase):
 
         self.assertEqual(
             service.list_text("u"),
-            "当前会话还没有订阅。\n用法：/mwsub <书号> 订阅更新",
+            "当前会话还没有订阅。\n"
+            "用法：/mwsub <书号> 订阅更新（示例：/mwsub 5203）",
         )
 
     def test_check_failure_sets_backoff_and_skips_next_round(self):

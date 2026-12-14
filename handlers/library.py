@@ -200,7 +200,11 @@ class LibraryHandler:
             data = await self.history_service.load_async()
             active_users = [(uid, items) for uid, items in data.items() if items]
             if not active_users:
-                yield self.messaging.plain(event, "还没有任何下载记录")
+                yield self.messaging.plain(
+                    event,
+                    "还没有任何成员的下载记录。\n"
+                    "有成员下载后，这里会按成员分组显示；也可以让他们先用 /mw <书号> 下一本。",
+                )
                 return
 
             page_size = 10
@@ -256,17 +260,27 @@ class LibraryHandler:
             return
 
         if len(args) > 1:
-            yield self.messaging.plain(event, "用法：/mwhis [页码]\n页码只能填一个")
+            yield self.messaging.plain(
+                event,
+                "用法：/mwhis [页码]\n"
+                "示例：/mwhis　/mwhis 2　/mwhis clear（页码只能填一个）",
+            )
             return
         try:
             page = parse_positive_page(args[0]) if args else 1
         except ValueError as exc:
-            yield self.messaging.plain(event, f"⚠️ {exc}\n用法：/mwhis [页码]")
+            yield self.messaging.plain(
+                event, f"⚠️ {exc}\n用法：/mwhis [页码]（示例：/mwhis 2）"
+            )
             return
 
         items = await self.history_service.list_async(user_id)
         if not items:
-            yield self.messaging.plain(event, "还没有下载记录")
+            yield self.messaging.plain(
+                event,
+                "还没有下载记录。\n"
+                "先下一本：/mw <书号> -c 1（只下第 1 话试试）。",
+            )
             return
 
         per_page = self.settings.per_page
@@ -353,7 +367,11 @@ class LibraryHandler:
             yield self.messaging.plain(event, self.catalog.list_error(exc, "获取排行榜"))
             return
         if not section:
-            yield self.messaging.plain(event, "排行榜暂时没有内容，稍后再试")
+            yield self.messaging.plain(
+                event,
+                "排行榜暂时没有内容，稍后再试。\n"
+                "👉 也可以先用 /mws <关键词> 或 /mwcat 找漫画。",
+            )
             return
 
         text, total_pages, next_cmd = self.catalog.format_rank(section, page)
@@ -361,7 +379,8 @@ class LibraryHandler:
             total = len(section.get("items") or [])
             yield self.messaging.plain(
                 event,
-                f"第{page}页没有更多了（共 {total} 本，最多 {total_pages} 页）",
+                f"⚠️ 第{page}页没有更多了（共 {total} 本，最多 {total_pages} 页）\n"
+                f"👉 回到最后一页：/mwrank {rank_type} {total_pages}",
             )
             return
         self.pagination.remember(event, next_cmd, page, bool(next_cmd))

@@ -170,7 +170,10 @@ class SubscriptionService:
     def list_text(self, umo: str) -> str:
         books = self._load().get(umo, {})
         if not isinstance(books, dict) or not books:
-            return "当前会话还没有订阅。\n用法：/mwsub <书号> 订阅更新"
+            return (
+                "当前会话还没有订阅。\n"
+                "用法：/mwsub <书号> 订阅更新（示例：/mwsub 5203）"
+            )
         lines = [f"🔔 当前会话订阅（{len(books)}）："]
         for book_id, info in books.items():
             info = info if isinstance(info, dict) else {}

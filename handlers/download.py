@@ -181,7 +181,11 @@ class DownloadHandler:
             yield self.messaging.plain(event, f"⚠️ {exc}")
             return
         if not items:
-            yield self.messaging.plain(event, "❌ 未解析到有效 ID")
+            yield self.messaging.plain(
+                event,
+                "❌ 未解析到有效 ID。\n"
+                "示例：/mw 5203 -c 1　或　/mw 31530507",
+            )
             return
 
         items = self.dedupe_items(items)
@@ -399,7 +403,13 @@ class DownloadHandler:
 
         if not selected:
             result["failed"] += 1
-            yield self.messaging.plain(event, f"⚠️ {label} 没有选中任何话")
+            chapter_count = comic.chapter_count
+            hint = f"共 {chapter_count} 话" if chapter_count else "话列表为空"
+            yield self.messaging.plain(
+                event,
+                f"⚠️ {label} 没有选中任何话（{hint}）\n"
+                f"👉 查看话列表：/mwlist {comic.id}",
+            )
             return
 
         # ---- 下载：页段请求只拉 1..最大结束页 ----
@@ -724,7 +734,9 @@ class DownloadHandler:
                 return
             entries = list(self.progress.iter_active())
             if not entries:
-                yield self.messaging.plain(event, "当前没有任何用户正在下载")
+                yield self.messaging.plain(
+                    event, "当前没有任何用户正在下载。\n👉 查看自己的进度：/mwnow"
+                )
                 return
             lines = [f"📊 全部成员当前下载（{len(entries)} 个）"]
             for user_id, state in entries[:20]:
@@ -737,7 +749,11 @@ class DownloadHandler:
 
         state = self.progress.get_active(event.get_sender_id())
         if not state:
-            yield self.messaging.plain(event, "当前还没有下载")
+            yield self.messaging.plain(
+                event,
+                "当前还没有下载。\n"
+                "👉 开始下载：/mw <书号>（或 /mw <书号> -c 1 只下第 1 话）",
+            )
             return
         yield self.messaging.plain(event, f"📊 {self._progress_line(state)}")
 
@@ -768,7 +784,10 @@ class DownloadHandler:
                 return
             groups = self.progress.all_tasks()
             if not groups:
-                yield self.messaging.plain(event, "当前没有任何用户正在下载")
+                yield self.messaging.plain(
+                    event,
+                    "当前没有任何用户正在下载。\n👉 查看自己的进度：/mwnow",
+                )
                 return
             total = 0
             for _user_id, tasks in groups:
@@ -782,7 +801,11 @@ class DownloadHandler:
 
         tasks = self.progress.tasks(event.get_sender_id())
         if not tasks:
-            yield self.messaging.plain(event, "当前没有正在进行的下载")
+            yield self.messaging.plain(
+                event,
+                "当前没有正在进行的下载。\n"
+                "👉 开始下载：/mw <书号>；查看进度：/mwnow",
+            )
             return
         for task in tasks:
             task.cancel()

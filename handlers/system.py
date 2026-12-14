@@ -99,6 +99,13 @@ def build_help(settings) -> str:
 
 CHANGELOG = """📝 更新日志
 
+v0.3.27
+· 空态带下一步：/mwhis 无记录给下载示例、/mwrank 无内容给搜索入口、/mwnow 与 /mwstop 无任务给开始命令
+· 用法带示例：/mwv、/mwlist、/mwhis、/mwrank、/mwsub 都补了可直接照抄的示例行
+· 错误带下一步：/mwrank 超页给回到末页命令、-c 越界提示总话数并给 /mwlist 入口、未解析到 ID 给示例
+· 群白名单拒绝文案补 enabled_groups 写法示例
+· 单测 249 → 264 例（新增文案回归 tests/test_copy_tone.py）
+
 v0.3.26
 · 新增输出转图片（配置 output_image，默认关闭）：搜索/详情/话列表/排行榜/历史/订阅的多行结果渲染成 PNG 发送
 · 只有多行内容才转图；错误、用法、进度、下载回执保持文本；图片里的文本已做敏感词替换

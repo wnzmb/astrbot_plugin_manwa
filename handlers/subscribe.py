@@ -26,7 +26,9 @@ class SubscribeHandler:
         del_words = ("del", "remove", "rm", "取消")
         if action in del_words:
             if len(args) != 2:
-                yield self.messaging.plain(event, "用法：/mwsub del <书号>")
+                yield self.messaging.plain(
+                    event, "用法：/mwsub del <书号>\n示例：/mwsub del 5203"
+                )
                 return
             yield self.messaging.plain(
                 event, await self.subscriptions.remove(umo, args[1])
@@ -45,9 +47,9 @@ class SubscribeHandler:
             yield self.messaging.plain(
                 event,
                 "用法：\n"
-                "  /mwsub <书号>        订阅更新\n"
+                "  /mwsub <书号>        订阅更新（示例：/mwsub 5203）\n"
                 "  /mwsub list          查看当前会话订阅\n"
-                "  /mwsub del <书号>    取消订阅",
+                "  /mwsub del <书号>    取消订阅（示例：/mwsub del 5203）",
             )
             return
         prefix, book_id = SubscriptionService.normalize_target(args[0])

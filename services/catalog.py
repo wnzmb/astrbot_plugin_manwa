@@ -239,6 +239,7 @@ class CatalogService:
         lines = [f"📚 {title}"]
         if not comics:
             lines.append("没有找到结果，换个关键词/标签试试。")
+            lines.append("可以先用 /mwcat 浏览分类，或 /mws <关键词> 换词重搜。")
             return "\n".join(lines)
         lines.append(f"第 {page} 页 · 本页 {len(comics)} 条")
         if note:

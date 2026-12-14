@@ -39,7 +39,7 @@ class AccessService:
             return "本插件已关闭群聊使用，请私聊使用"
         return (
             "本群不在插件群白名单中，请私聊使用，"
-            "或让管理员把本群号加入 enabled_groups"
+            "或让管理员把本群号加入 enabled_groups（示例：enabled_groups=123456789）"
         )
 
     def is_admin(self, event) -> bool:
