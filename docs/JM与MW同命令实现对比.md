@@ -65,6 +65,22 @@ domain_refresh_hours, list_page_limit, jpeg_quality
 
 管理员 `-all` 不在 `_conf_schema.json` 里：jm 和 mw 都读 AstrBot 全局 `data/cmd_config.json` 的 `admins_id`，由 AstrBot 注入 `role=admin`，插件侧统一用 `event.is_admin()` / `role == "admin"` 判断。jm schema 里的 `owner_ids` 是 JM 账号号主，不是管理员。
 
+### 0.2 敏感词处理（QQ 违规防护）
+
+两边同一套约定：`sensitive_filter` 打开后，所有对外文本都过一遍“敏感词 → 拼音”，避免标题、关键词原样发到 QQ 触发“消息内容违规”。
+
+处理顺序（mw v0.3.25 起与 jm 完全一致）：
+
+1. 繁转简：`convert_title` / `convert_tags` 控制，`zhconv` 缺失时透传。
+2. 配置表替换：`custom_sensitive` 每行 `敏感词=拼音`，长词优先（`性虐待` 先于 `性虐` 被替换）。
+3. 内置规则：`.乳` / `.交` 匹配到的两字词整词转拼音（`巨乳`→`juru`、`性交`→`xingjiao`），覆盖配置表没列到的同族词，由 `pypinyin.lazy_pinyin` 生成；`pypinyin` 缺失时只跑第 2 步。
+
+mw 的输出口子收在 `services/messaging.py`（`plain()` / `chain()` / `file()`），提示行、列表标题、标签、下一页命令都会经这里过滤，所以只改文本服务即全局生效。
+
+还原：`restore_tag()` 把展示用拼音变回原词（配置表反查 + 运行时别名 + `juru` 兜底），只给 `/mwt` 用；`/mws` 与 `/jms` 一致不做还原，下一页命令在关键词被转换时改写成 `<关键词>` 占位。
+
+v0.3.24 及之前 mw 只做了第 2 步。`custom_sensitive` 默认表里没有“巨乳”，于是 `mws 巨乳` 输出 `🔍 全站搜索巨乳（第1页）...` 和 `📚 搜索：巨乳`，QQ 官方机器人直接拦“消息内容违规”；jm 因为一直带 `.乳` / `.交` 规则不受影响。
+
 ---
 
 ## 1. `jmv` / `mwv`：漫画详情
@@ -412,7 +428,7 @@ domain_refresh_hours, list_page_limit, jpeg_quality
 输出：
 
 ```text
-📚 搜索：{关键词}
+📚 搜索：{已屏蔽关键词}
 第 {页码} 页 · 本页 {条数} 条
 （标题/作者/标签都会命中，未限定字段）
 
@@ -422,6 +438,8 @@ domain_refresh_hours, list_page_limit, jpeg_quality
 看详情：/mwv <漫画ID>   下载：/mw <漫画ID>
 下一页：/mws {关键词} {页码+1}（或发「下页」）
 ```
+
+中间提示行与列表标题里的关键词都走敏感词转换（`巨乳` → `juru`），标题、标签同理。
 
 关键词会被敏感词转换时，可见的下一页命令改用 `/mws <关键词> {页码+1}` 占位；翻页会话内部仍保留原关键词，`/mwnext` 不受影响。
 
@@ -446,6 +464,7 @@ domain_refresh_hours, list_page_limit, jpeg_quality
 | 搜索开始清翻页会话 | 支持 | 已对齐 |
 | 最后一页判断 | 有 `total` / `max_page` | 用站点 `pagination2.has_next` 判断 |
 | 敏感词下一页占位 | `<关键词>` | 已对齐 |
+| 敏感词内置规则（`.乳` / `.交`） | 有 | 已对齐（v0.3.25） |
 | 错误文案分级 | `client.handle_exception` | `search_error`：网络失败 / 搜索失败 |
 | 数字直查详情 | 支持 | 支持（`numeric_search_as_album`）；查无直接报错，不回落搜索 |
 

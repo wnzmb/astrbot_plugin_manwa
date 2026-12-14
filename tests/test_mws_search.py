@@ -166,6 +166,20 @@ class MwsSearchTest(unittest.TestCase):
         self.assertNotIn("/mws 魔咒 2", messages[-1])
         self.assertEqual(pagination.calls[0][0], "/mws 魔咒 2")
 
+    def test_builtin_rule_masks_progress_and_next_command(self):
+        # 配置表里没有“巨乳”时，内置 .乳 规则也要把提示行和结果标题换成 juru
+        pagination = FakePagination()
+        settings = make_settings(sensitive_filter=True, custom_sensitive_map={})
+        catalog = FakeCatalog([Comic(id="1", title="明明我喜欢巨乳")], has_next=True)
+        messages = collect(
+            make_handler(catalog, settings=settings, pagination=pagination),
+            FakeEvent("/mws 巨乳"),
+        )
+        self.assertTrue(messages[0].startswith("🔍 全站搜索juru（第1页）..."))
+        self.assertNotIn("巨乳", messages[-1])
+        self.assertIn("/mws <关键词> 2", messages[-1])
+        self.assertEqual(pagination.calls[0][0], "/mws 巨乳 2")
+
     def test_tag_next_command_uses_restorable_pinyin(self):
         pagination = FakePagination()
         settings = make_settings(

@@ -223,7 +223,7 @@
     "description": "自定义敏感词",
     "editor_mode": true,
     "editor_language": "plaintext",
-    "hint": "每行一条，格式：敏感词=拼音，例如 示例=shili。会在内置规则之外追加；不要加引号或逗号。"
+    "hint": "每行一条，格式：敏感词=拼音，例如 示例=shili。会在内置规则之外追加；内置规则会把 .乳 / .交 两字词（如 巨乳=juru）自动转拼音，这里补其余词。不要加引号或逗号。"
   },
   "numeric_search_as_album": {
     "type": "bool",
