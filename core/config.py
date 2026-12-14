@@ -170,6 +170,9 @@ class PluginSettings:
     custom_sensitive_map: dict = field(default_factory=dict)
     numeric_search_as_album: bool = True
     jpeg_quality: int = 88
+    # 输出转图：默认关闭，只有多行内容才转；字体留空自动探测
+    output_image: bool = False
+    output_image_font: str = ""
 
     @property
     def custom_domains(self) -> list[str]:
@@ -301,5 +304,7 @@ class PluginSettings:
             custom_sensitive_map=_parse_sensitive_map(config.get("custom_sensitive", "")),
             numeric_search_as_album=as_bool("numeric_search_as_album", True),
             jpeg_quality=min(95, max(60, as_int("jpeg_quality", 88))),
+            output_image=as_bool("output_image", False),
+            output_image_font=str(config.get("output_image_font", "") or "").strip(),
         )
         return settings

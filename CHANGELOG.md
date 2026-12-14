@@ -1,5 +1,19 @@
 # 更新日志
 
+## v0.3.26（2026-12-14）
+
+新增可选功能「输出转图片」（移植自 `astrbot_plugin_jmcomic` v0.7.39–v0.7.44）：
+
+- **开关**：`output_image`（默认 `false`）+ `output_image_font`（可选字体路径，留空自动探测微软雅黑 / Noto CJK / 文泉驿）。都找不到字体时回退文本，不报错。
+- **判定规则**：只有多行内容（含 `\n`）才渲染成 PNG；单行短句、进度、状态保持文本。
+- **文本优先**：`⚠️`/`⚠`/`❌`/`ℹ️`/`💡`/`⏹️`/`📊`/`用法：`/`当前` 开头的提示一律文本；文本里出现 `用法：` 也按文本发。
+- **强制转图**：`/mwsub <书号>`（订阅）与 `/mwsub del <书号>`（取消，含 `rm`/`remove`/`取消` 与倒序写法）的成功回执强制转图；`/mwsub list` 走多行规则；`/mwsub` 无参与用法文本。
+- **保持文本的写操作**：`/mwclean`、`/mwhis clear`、`/mwdomain refresh`、`/mwstop`、`/mwnow`、`/mw`、`/mwzip` —— 回执含操作指引或进度，图片里不便照做。
+- **敏感词不绕过**：渲染前文本已经过 `output_text()`（繁简 + 敏感词），图片里不会出现原文敏感词。
+- **渲染器**：`services/text_image.py`，900px 宽、22px 字号、4000px 切页、最多 3 张（超出截断并标注）；缓存是内存 content-addressed LRU（64 条 / 64MB），不落盘；渲染异常回退文本。
+- **话列表**：`handlers/album.py` 的 `mwlist` 改走 `messaging.build_chain()`，图片模式下同样生效，QQ 违规检测链路不变。
+- 单测 214 → 249 例（新增 `tests/test_messaging.py` 22 例、`tests/test_text_image.py` 10 例、配置 3 例）。
+
 ## v0.3.25（2026-12-14）
 
 修复 QQ 官方机器人把 `mws` 输出判为“消息内容违规”的问题：

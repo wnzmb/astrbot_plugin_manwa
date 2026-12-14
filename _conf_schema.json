@@ -19,6 +19,18 @@
     "description": "代理地址",
     "hint": "例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080；socks 需要 aiohttp-socks 依赖。"
   },
+  "output_image": {
+    "type": "bool",
+    "default": false,
+    "description": "输出转图片",
+    "hint": "开启后，搜索/详情/话列表/排行榜/历史/订阅等命令的多行结果会渲染成 PNG 图片发送，降低 QQ 消息违规概率；错误、用法、进度、下载回执仍保持文本。单行短回复不会转图。"
+  },
+  "output_image_font": {
+    "type": "string",
+    "default": "",
+    "description": "转图字体路径",
+    "hint": "留空自动查找微软雅黑 / Noto CJK / 文泉驿；都找不到时回退为文本输出。Linux 可填 /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc。"
+  },
   "sensitive_filter": {
     "type": "bool",
     "default": true,

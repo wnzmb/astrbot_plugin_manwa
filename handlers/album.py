@@ -6,7 +6,6 @@ from urllib.parse import urlsplit
 
 from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent, MessageChain
-import astrbot.api.message_components as Comp
 
 
 class AlbumHandler:
@@ -222,12 +221,12 @@ class AlbumHandler:
             logger.warning(f"补齐话页数失败: {exc}")
 
         text, _total_pages, next_cmd = self.catalog.chapter_page(comic, page)
-        text = self.messaging.output_text(event, text)
+        components = self.messaging.build_chain(event, "mwlist", text)
 
         # 直接发送，便于捕获 QQ 的“消息内容违规”；再用日志兜底检测静默拦截
         mark = self.messaging.log_pos()
         try:
-            await event.send(MessageChain(chain=[Comp.Plain(text)]))
+            await event.send(MessageChain(chain=components))
         except Exception as send_err:
             violation = self.messaging.is_violation_error(
                 send_err

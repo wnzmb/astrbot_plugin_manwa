@@ -121,6 +121,25 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(settings.pdf_page_hint(), "每册最多 80 页")
         self.assertEqual(settings.zip_page_hint(), "每册最多 4 话 / 150 页")
 
+    def test_output_image_defaults_off(self):
+        settings = make_settings()
+        self.assertFalse(settings.output_image)
+        self.assertEqual(settings.output_image_font, "")
+
+    def test_output_image_reads_config(self):
+        settings = make_settings(
+            {
+                "output_image": True,
+                "output_image_font": "  /usr/share/fonts/x.ttc  ",
+            }
+        )
+        self.assertTrue(settings.output_image)
+        self.assertEqual(settings.output_image_font, "/usr/share/fonts/x.ttc")
+
+    def test_output_image_bad_type_falls_back_off(self):
+        self.assertFalse(make_settings({"output_image": "no"}).output_image)
+        self.assertTrue(make_settings({"output_image": "true"}).output_image)
+
 
 if __name__ == "__main__":
     unittest.main()

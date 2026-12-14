@@ -43,6 +43,12 @@ class FakeMessaging:
     log_has_violation = staticmethod(lambda mark: False)
     is_violation_error = staticmethod(MessagingService.is_violation_error)
 
+    @staticmethod
+    def build_chain(event, command, text, force_text=False):
+        import astrbot.api.message_components as Comp
+
+        return [Comp.Plain(text)]
+
 
 class FakeCatalog:
     @staticmethod
