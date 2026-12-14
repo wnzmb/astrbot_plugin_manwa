@@ -2,7 +2,7 @@
 
 漫蛙（`manwarp.cc`）漫画下载插件，命令前缀 `mw`，结构对齐 [`astrbot_plugin_jmcomic`](https://github.com/wnzmb/astrbot_plugin_jmcomic)。
 
-第一轮范围 = [`docs/站点与实现对照.md`](docs/站点与实现对照.md) 里标 ✅ 的 23 项；🟡/❌ 未实现。
+第一轮范围 = [`docs/站点与实现对照.md`](docs/站点与实现对照.md) 里标 ✅ 的 18 项（浏览检索 11、下载 PDF/ZIP 2、运行支撑 5）；🟡/❌ 未实现。
 
 ## 安装
 
