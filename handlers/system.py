@@ -102,6 +102,12 @@ def build_help(settings) -> str:
 # 不要为了「读 CHANGELOG.md」改造这个常量（打包后路径不可靠），也不要删这个命令。
 CHANGELOG = """📝 更新日志
 
+v0.3.29
+· 修 PDF 关键词属性：/mw 产物的 /Keywords 不再逐字符插逗号（韩,漫,,, → 韩漫,15r,19r）
+· 修 /mwrank 下一页提示：新番榜显示 /mwrank new 2，不再泄漏内部名 newest（newest 仍可输入）
+· 测试环境补 AstrBot site-packages 路径，img2pdf 分支终于进单测
+· 单测 274 → 285 例
+
 v0.3.28
 · 图片保留原文：output_image 打开后图片里不再做敏感词替换（同 jm），只有文本出口才脱敏
 · 转图颗粒度收紧：空态提示（搜索无结果、历史/订阅为空、排行无内容、翻页无会话、已到末页）保持文本，命令可复制

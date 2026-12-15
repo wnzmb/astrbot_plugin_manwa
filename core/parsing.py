@@ -276,6 +276,17 @@ def normalize_rank_type(value: str) -> str:
     return RANK_ALIASES.get((value or "").strip().lower(), "")
 
 
+# 站点 data-type -> 用户可输入的展示名；`newest` 在帮助里只写 `new`，
+# 提示文案必须用它，否则下一页命令看着像拼错了（E2E-05）。
+RANK_DISPLAY = {"newest": "new", "hot": "hot", "end": "end"}
+
+
+def display_rank_type(value: str) -> str:
+    """把站点 data-type 转成帮助里写的展示名；未知值原样返回。"""
+    key = (value or "").strip().lower()
+    return RANK_DISPLAY.get(key, key)
+
+
 def parse_rank_sections(page_html: str) -> list[dict]:
     """排行榜页：一个页面里同时渲染三个榜。
 

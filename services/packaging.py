@@ -233,11 +233,25 @@ class PackagingService:
             except ImportError:
                 img2pdf = None
             if img2pdf is not None:
-                kwargs = {
-                    key: str(metadata[key])
-                    for key in ("title", "author", "subject", "keywords")
-                    if metadata.get(key)
-                }
+                # img2pdf 对 keywords 会做 ",".join()：必须传 list，
+                # 传已 join 的字符串会按字符拆开（BUG-011：`韩,漫,,,`）。
+                kwargs = {}
+                for key in ("title", "author", "subject"):
+                    if metadata.get(key):
+                        kwargs[key] = str(metadata[key])
+                keywords = metadata.get("keywords")
+                if keywords:
+                    if isinstance(keywords, str):
+                        # 兼容旧调用：把分隔符还原成 list
+                        parts = [
+                            item.strip()
+                            for item in keywords.replace("、", ",").split(",")
+                        ]
+                        keywords = [item for item in parts if item]
+                    else:
+                        keywords = [str(item) for item in keywords if str(item).strip()]
+                    if keywords:
+                        kwargs["keywords"] = keywords
                 try:
                     with temp_out.open("wb") as handle:
                         img2pdf.convert([str(path) for path in jpgs], outputstream=handle, **kwargs)

@@ -637,7 +637,8 @@ class DownloadHandler:
                         + (f"-P{entries[-1][0].index:03d}" if len(entries) > 1 else ""),
                         "author": comic.author or "漫蛙",
                         "subject": f"MW{comic.id}",
-                        "keywords": ", ".join(comic.tags[:8]),
+                        # img2pdf 的 keywords 必须传 list（传字符串会按字符拆开，BUG-011）
+                        "keywords": [str(tag) for tag in (comic.tags or [])[:8] if str(tag).strip()],
                     }
                     built = await asyncio.to_thread(
                         self.packaging.build_pdf,

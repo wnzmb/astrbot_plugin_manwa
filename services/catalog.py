@@ -10,6 +10,7 @@ from astrbot.api import logger
 
 from ..core.client import ManwaError
 from ..core.config import AREA_OPTIONS, END_OPTIONS, GENDER_OPTIONS, SORT_OPTIONS
+from ..core.parsing import display_rank_type
 
 
 class CatalogService:
@@ -389,7 +390,9 @@ class CatalogService:
             )
         next_cmd = ""
         if page < total_pages:
-            next_cmd = f"/mwrank {section.get('type')} {page + 1}"
+            # section["type"] 是站点 data-type（新番榜是 newest），
+            # 提示文案要用用户能输入的展示名（new），否则命令看着像拼错了（E2E-05）。
+            next_cmd = f"/mwrank {display_rank_type(section.get('type'))} {page + 1}"
             lines.append("")
             lines.append(f"下一页：{next_cmd}（或发「下页」）")
         lines.append("")

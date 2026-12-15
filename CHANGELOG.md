@@ -1,5 +1,19 @@
 # 更新日志
 
+## v0.3.29（2026-12-15）
+
+修 v0.3.28 全量快批实测发现的两个缺陷：
+
+- **BUG-011（P2）PDF `/Keywords` 逐字符插逗号**：`img2pdf` 对 `keywords` 内部执行 `",".join()`，传已 join 的字符串会按字符迭代，产出 `韩,漫,,, ,1,5,r,,,`。
+  - `services/packaging.py`：`build_pdf` 只对 `title`/`author`/`subject` 做 `str()`；`keywords` 保持 list 交给 img2pdf；旧调用传字符串时按 `,`/`、` 还原成 list（兼容）。
+  - `handlers/download.py`：`pdf_metadata["keywords"]` 直接传 `[str(tag) for tag in comic.tags[:8]]`，从源头不再 join。
+  - 影响面：仅 PDF 属性面板关键词；正文页序/页数/标题/作者/主题均正常。
+- **E2E-05（P3）`mwrank` 下一页泄漏内部名 `newest`**：`format_rank` 用 `section["type"]`（站点 `data-type`）拼命令，而帮助里只写 `new`。
+  - `core/parsing.py` 新增 `display_rank_type()`（`newest` → `new`，其余原样）。
+  - `services/catalog.py`：下一页命令改用展示名，`newest` 仍可作为输入（`normalize_rank_type` 未变）。
+- **测试基建**：`tests/_bootstrap.py` 补 `AstrBot/data/site-packages` 到 `sys.path`（可用 `ASTRBOT_SITE_PACKAGES` 覆盖）。此前 `img2pdf` 不在测试解释器路径里，`build_pdf` 永远走 Pillow 回退，**BUG-011 这类元数据缺陷无法被测出**。
+- 单测 274 → 285 例（新增 `tests/test_bug011_rank_alias.py` 11 例；`PdfKeywordsTest` 在缺 `img2pdf` 时 `skipTest` 并说明原因）。
+
 ## v0.3.28（2026-12-15）
 
 转图口径与 jm v0.7.39–v0.7.48 对齐：
