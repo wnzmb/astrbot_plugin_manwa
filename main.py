@@ -63,7 +63,13 @@ class ManwaPlugin(Star):
         self.download = DownloadService(settings, self.client, self.cache)
         self.packaging = PackagingService(settings, self.cache)
         self.subscriptions = SubscriptionService(
-            settings, self.client, self.catalog, self.state, self.context, self.text
+            settings,
+            self.client,
+            self.catalog,
+            self.state,
+            self.context,
+            self.text,
+            self.messaging,
         )
 
         self.search_handler = SearchHandler(

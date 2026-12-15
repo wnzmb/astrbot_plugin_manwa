@@ -19,7 +19,12 @@ from astrbot_plugin_manwa.services.messaging import (  # noqa: E402
 
 
 class FakeText:
+    """模拟 TextService 的新分工：safe_text 只做繁简，mask_sensitive 才替换。"""
+
     def safe_text(self, text, convert=False):
+        return str(text)
+
+    def mask_sensitive(self, text):
         return str(text).replace("巨乳", "juru")
 
 
@@ -66,7 +71,7 @@ class MessagingImageTest(unittest.TestCase):
         self.assertIn("juru", result[1])
         self.assertEqual(renderer.calls, [])
 
-    def test_multi_line_search_result_becomes_image_with_masked_text(self):
+    def test_multi_line_search_result_becomes_image_with_raw_text(self):
         service, renderer = make_service()
         text = "📚 搜索：巨乳\n1. [MW1] 巨乳标题\n2. [MW2] 第二本"
         result = service.plain(FakeEvent(), text)
@@ -74,9 +79,23 @@ class MessagingImageTest(unittest.TestCase):
         self.assertEqual(result[0], "chain")
         self.assertEqual(len(result[1]), 1)
         self.assertIsInstance(result[1][0], Comp.Image)
-        # 渲染前的文本必须已经过敏感词替换
-        self.assertIn("juru", renderer.calls[0])
-        self.assertNotIn("巨乳", renderer.calls[0])
+        # 图片保留原文：渲染前不做敏感词替换（同 jm safe_text）
+        self.assertIn("巨乳", renderer.calls[0])
+        self.assertNotIn("juru", renderer.calls[0])
+
+    def test_image_text_skips_sensitive_mask_but_text_path_masks(self):
+        """同一个多行文本：图片走原文，回退文本时必须脱敏。"""
+        text = "📚 搜索：巨乳\n1. [MW1] 巨乳标题"
+        service, renderer = make_service()
+        result = service.plain(FakeEvent(), text)
+        self.assertEqual(result[0], "chain")
+        self.assertIn("巨乳", renderer.calls[0])
+
+        fallback, _r = make_service(renderer=FakeRenderer(result=None))
+        result = fallback.plain(FakeEvent(), text)
+        self.assertEqual(result[0], "plain")
+        self.assertIn("juru", result[1])
+        self.assertNotIn("巨乳", result[1])
 
     def test_long_single_line_stays_text(self):
         service, renderer = make_service()
@@ -209,7 +228,8 @@ class MessagingImageTest(unittest.TestCase):
 
         self.assertEqual(len(chain), 1)
         self.assertIsInstance(chain[0], Comp.Image)
-        self.assertIn("juru", renderer.calls[0])
+        # 图片保留原文
+        self.assertIn("巨乳", renderer.calls[0])
 
     def test_file_chain_keeps_components(self):
         service, renderer = make_service()
@@ -238,6 +258,34 @@ class MessagingImageTest(unittest.TestCase):
         self.assertIn("mwsub", IMAGE_COMMANDS)
         # mwhis 是内容型（历史列表），但 `mwhis clear` 单行回执仍按多行规则走文本
         self.assertIn("mwhis", IMAGE_COMMANDS)
+
+    def test_empty_state_multi_line_stays_text(self):
+        """空态虽然带「👉 下一步」是多行，但要能复制命令，按文本发。"""
+        service, renderer = make_service()
+        for command, text in (
+            ("/mws 不存在", "📚 搜索：不存在\n没有找到结果，换个关键词/标签试试。\n可以先用 /mwcat 浏览分类。"),
+            ("/mwhis", "还没有下载记录。\n先下一本：/mw <书号> -c 1（只下第 1 话试试）。"),
+            ("/mwhis -all", "还没有任何成员的下载记录。\n有成员下载后，这里会按成员分组显示。"),
+            ("/mwsub list", "当前会话还没有订阅。\n用法：/mwsub <书号> 订阅更新（示例：/mwsub 5203）"),
+            ("/mwrank", "排行榜暂时没有内容，稍后再试。\n👉 也可以先用 /mws <关键词> 或 /mwcat 找漫画。"),
+            ("/mwrank hot 9", "⚠️ 第9页没有更多了（共 3 本，最多 2 页）\n👉 回到最后一页：/mwrank hot 2"),
+            ("/mwnext", "当前没有可翻页的列表，或已超时。\n请先使用 /mwlist、/mwhis。"),
+        ):
+            result = service.plain(FakeEvent(command), text)
+            self.assertEqual(result[0], "plain", command)
+        self.assertEqual(renderer.calls, [])
+
+    def test_normal_multi_line_content_still_renders_image(self):
+        """空态判定不能误伤正常内容：搜索结果、订阅列表仍转图。"""
+        service, renderer = make_service()
+        for command, text in (
+            ("/mws 魔咒", "📚 搜索：魔咒\n第 1 页 · 本页 24 条\n\n1. [MW5203] 爱情魔咒"),
+            ("/mwsub list", "🔔 当前会话订阅（1）：\n  MW5203 爱情魔咒（96话）"),
+            ("/mwhis", "📜 下载历史（第1/1页，共1条）：\n\n1. [MW5203] 爱情魔咒  (6.9MB)  2026-12-14"),
+        ):
+            result = service.plain(FakeEvent(command), text)
+            self.assertEqual(result[0], "chain", command)
+        self.assertEqual(len(renderer.calls), 3)
 
     def test_text_prefixes_cover_prompt_kinds(self):
         for prefix in ("⚠️", "❌", "ℹ️", "💡", "📊", "用法："):

@@ -1,5 +1,16 @@
 # 更新日志
 
+## v0.3.28（2026-12-15）
+
+转图口径与 jm v0.7.39–v0.7.48 对齐：
+
+- **图片保留原文**：`output_image` 打开后，`TextService.safe_text()` 只做繁简转换，不再替换敏感词；敏感词替换只发生在文本出口（`MessagingService.output_text()`）。此前 manwa 把替换做在渲染前，图片里的标题全是拼音，与 jm「图片内保留原文」的口径相反。
+- **`TextService` 拆分**：新增 `mask_sensitive()`（只替换敏感词、不做繁简），`safe_text()` 在 `output_image=false` 时仍顺带替换，兼容旧行为。
+- **转图颗粒度收紧**：新增 `_looks_like_empty_state()`，空态提示（`没有找到结果`、`还没有下载记录`、`还没有订阅`、`排行榜暂时没有内容`、`没有可翻页的列表`、`已经是最后一页`、`没有更多了`、`没有任何成员`）一律文本 —— 这类文本虽然含「👉 下一步」是多行，但转图后命令没法复制。
+- **订阅后台推送**：`SubscriptionService` 接受可选 `messaging`，推送改走 `build_chain("mwsub", ...)`；图片模式下多行推送转图，渲染失败回退 `output_text()` 的脱敏文本。`build_chain(event=None)` 时只按多行规则判定。
+- **风险说明**：图片不再脱敏后，图片内的敏感标题可能被 QQ 官方机器人审核拦截（与 jm 同样的取舍）。`mwlist` 直发路径仍保留 `40034006` 异常与 `backend.log` 兜底检测；不想要这个风险就把 `output_image` 保持关闭（默认关）。
+- 单测 264 → 274 例（`test_text.py` 新增 5 例分工用例、`test_messaging.py` 新增图片原文/空态文本/正常内容仍转图 3 例、`test_mwsub.py` 新增推送转图与回退 2 例）。
+
 ## v0.3.27（2026-12-14）
 
 命令输出文案人性化（只改文案，不改逻辑）：
@@ -28,6 +39,7 @@
 - **强制转图**：`/mwsub <书号>`（订阅）与 `/mwsub del <书号>`（取消，含 `rm`/`remove`/`取消` 与倒序写法）的成功回执强制转图；`/mwsub list` 走多行规则；`/mwsub` 无参与用法文本。
 - **保持文本的写操作**：`/mwclean`、`/mwhis clear`、`/mwdomain refresh`、`/mwstop`、`/mwnow`、`/mw`、`/mwzip` —— 回执含操作指引或进度，图片里不便照做。
 - **敏感词不绕过**：渲染前文本已经过 `output_text()`（繁简 + 敏感词），图片里不会出现原文敏感词。
+  > ⚠️ **已被 v0.3.28 更正**：这一条当时的实现是错的。v0.3.28 起改为「图片保留原文、文本才脱敏」（与 jm 一致），详见 v0.3.28 条目。
 - **渲染器**：`services/text_image.py`，900px 宽、22px 字号、4000px 切页、最多 3 张（超出截断并标注）；缓存是内存 content-addressed LRU（64 条 / 64MB），不落盘；渲染异常回退文本。
 - **话列表**：`handlers/album.py` 的 `mwlist` 改走 `messaging.build_chain()`，图片模式下同样生效，QQ 违规检测链路不变。
 - 单测 214 → 249 例（新增 `tests/test_messaging.py` 22 例、`tests/test_text_image.py` 10 例、配置 3 例）。

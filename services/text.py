@@ -6,6 +6,12 @@
   （巨乳→juru、性交→xingjiao），与 jmcomic 的 sanitize_tags 保持一致，
   避免 `mws 巨乳` 这类关键词原样回显到 QQ 触发“消息内容违规”；
   `restore_tag` 负责把用户照着列表输入的拼音还原成站点可搜索的原词。
+
+分工（同 jm v0.7.39 起）：
+  - `safe_text()` 只做繁简转换；`output_image` 关闭时顺带做敏感词替换（兼容旧行为）。
+  - `mask_sensitive()` 只做敏感词替换，由 `MessagingService` 在**文本出口**调用。
+  - 图片出口保留原文：`output_image` 打开时 `safe_text()` 不再替换敏感词，
+    这样长结果渲染成图片后不会被拼音打断。
 """
 
 from __future__ import annotations
@@ -45,6 +51,12 @@ class TextService:
         return pinyin
 
     def safe_text(self, text: str, convert: bool = False) -> str:
+        """对外展示用的文本：只做繁简转换，敏感词替换交给发送层。
+
+        与 jmcomic 一致：`output_image` 打开时图片内保留原文，只有文本出口
+        （`MessagingService.output_text`）才补 `mask_sensitive`。这样长结果
+        渲染成图片后不会被拼音打断，短状态仍照常脱敏。
+        """
         if not text:
             return ""
         # 先统一成简体，再按简体词表屏蔽，和 jmcomic 的处理顺序一致
@@ -53,14 +65,27 @@ class TextService:
                 text = self._zhconv.convert(text, "zh-hans")
             except Exception:
                 pass
-        if self.settings.sensitive_filter:
-            for word, pinyin in self._pairs:
-                if word in text:
-                    text = text.replace(word, pinyin)
-                    self._alias.setdefault(pinyin, word)
-            if self._lazy_pinyin is not None:
-                for pattern in self._BUILTIN_PATTERNS:
-                    text = pattern.sub(self._replace_builtin, text)
+        if (
+            self.settings.sensitive_filter
+            and not getattr(self.settings, "output_image", False)
+        ):
+            text = self.mask_sensitive(text)
+        return text
+
+    def mask_sensitive(self, text: str) -> str:
+        """只做敏感词替换（不做繁简转换）。图片模式下的文本出口必须调用。"""
+        if not text:
+            return ""
+        if not self.settings.sensitive_filter:
+            return text
+        text = str(text)
+        for word, pinyin in self._pairs:
+            if word in text:
+                text = text.replace(word, pinyin)
+                self._alias.setdefault(pinyin, word)
+        if self._lazy_pinyin is not None:
+            for pattern in self._BUILTIN_PATTERNS:
+                text = pattern.sub(self._replace_builtin, text)
         return text
 
     def restore_tag(self, keyword: str) -> str:

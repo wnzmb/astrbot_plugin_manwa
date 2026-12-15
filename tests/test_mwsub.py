@@ -5,6 +5,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,8 +14,11 @@ from _bootstrap import setup_astrbot_path  # noqa: E402
 
 setup_astrbot_path()
 
+import astrbot.api.message_components as Comp  # noqa: E402
+
 from astrbot_plugin_manwa.core.models import Chapter, Comic  # noqa: E402
 from astrbot_plugin_manwa.handlers.subscribe import SubscribeHandler  # noqa: E402
+from astrbot_plugin_manwa.services.messaging import MessagingService  # noqa: E402
 from astrbot_plugin_manwa.services.subscriptions import (  # noqa: E402
     FAIL_BACKOFF_CAP_SECONDS,
     SubscriptionError,
@@ -33,6 +37,26 @@ class FakeSettings:
 class FakeText:
     def safe_text(self, text, *_args):
         return text
+
+
+class _MaskingText:
+    """模拟 TextService 新分工：safe_text 只做繁简，mask_sensitive 才替换。"""
+
+    def safe_text(self, text, *_args):
+        return text
+
+    def mask_sensitive(self, text):
+        return str(text).replace("巨乳", "juru")
+
+
+class _RecordingRenderer:
+    def __init__(self, result=(b"PNG",)):
+        self.result = result
+        self.calls = []
+
+    def render(self, text):
+        self.calls.append(text)
+        return list(self.result) if self.result else None
 
 
 class FakeCatalog:
@@ -97,7 +121,7 @@ class SubscriptionServiceTest(unittest.TestCase):
         self.state = FakeState()
         self.context = FakeContext()
 
-    def service(self, catalog, client=None, interval=3600):
+    def service(self, catalog, client=None, interval=3600, messaging=None):
         return SubscriptionService(
             FakeSettings(Path(self.temp_dir.name), interval),
             client or FakeClient(),
@@ -105,6 +129,7 @@ class SubscriptionServiceTest(unittest.TestCase):
             self.state,
             self.context,
             FakeText(),
+            messaging,
         )
 
     def read_data(self):
@@ -212,6 +237,72 @@ class SubscriptionServiceTest(unittest.TestCase):
         self.assertIn("第2话", text)
         self.assertIn("/mwv 123 查看详情", text)
         self.assertEqual(self.read_data()["u"]["123"]["ids"], ["1", "2"])
+
+    def _push_comic(self):
+        return make_comic(
+            [
+                Chapter(id="1", title="第1话", index=1),
+                Chapter(id="2", title="巨乳 第2话", index=2),
+            ]
+        )
+
+    def _run_push(self, service):
+        with mock.patch(
+            "astrbot_plugin_manwa.services.subscriptions.asyncio.sleep",
+            new=mock.AsyncMock(),
+        ):
+            asyncio.run(service.check_once())
+
+    def test_push_renders_image_when_output_image_enabled(self):
+        """图片模式下订阅推送也走消息层：多行推送转图，图片保留原文。"""
+        self.path.write_text(
+            json.dumps({"u": {"123": {"title": "测试漫画", "ids": ["1"]}}}),
+            encoding="utf-8",
+        )
+        renderer = _RecordingRenderer()
+        messaging = MessagingService(
+            SimpleNamespace(
+                output_image=True,
+                output_image_font="",
+                sensitive_filter=True,
+                convert_title=True,
+            ),
+            _MaskingText(),
+            renderer,
+        )
+        service = self.service(FakeCatalog(self._push_comic()), messaging=messaging)
+
+        self._run_push(service)
+
+        self.assertEqual(len(self.context.sent), 1)
+        chain = self.context.sent[0][1].chain
+        self.assertTrue(any(isinstance(c, Comp.Image) for c in chain))
+        self.assertIn("巨乳", renderer.calls[0])
+
+    def test_push_falls_back_to_masked_text_without_renderer(self):
+        """渲染失败时推送回退文本，且文本出口仍做敏感词替换。"""
+        self.path.write_text(
+            json.dumps({"u": {"123": {"title": "测试漫画", "ids": ["1"]}}}),
+            encoding="utf-8",
+        )
+        messaging = MessagingService(
+            SimpleNamespace(
+                output_image=True,
+                output_image_font="",
+                sensitive_filter=True,
+                convert_title=True,
+            ),
+            _MaskingText(),
+            _RecordingRenderer(result=None),
+        )
+        service = self.service(FakeCatalog(self._push_comic()), messaging=messaging)
+
+        self._run_push(service)
+
+        chain = self.context.sent[0][1].chain
+        self.assertIsInstance(chain[0], Comp.Plain)
+        self.assertIn("juru", chain[0].text)
+        self.assertNotIn("巨乳", chain[0].text)
 
 
 class FakeAccess:

@@ -22,13 +22,15 @@ class SubscriptionError(Exception):
 
 
 class SubscriptionService:
-    def __init__(self, settings, client, catalog, state, context, text):
+    def __init__(self, settings, client, catalog, state, context, text, messaging=None):
         self.settings = settings
         self.client = client
         self.catalog = catalog
         self.state = state
         self.context = context
         self.text = text
+        # 可选：有 messaging 时推送也走 build_chain（图片模式下多行推送转图，文本回退脱敏）
+        self.messaging = messaging
         self.path: Path = settings.data_dir / "subscriptions.json"
 
     # ---------------- 存储 ----------------
@@ -265,11 +267,21 @@ class SubscriptionService:
                             lines.append(f"  ... 共 {len(new_chapters)} 话")
                         lines.append("")
                         lines.append(f"/mwv {comic.id} 查看详情")
-                        text = self.text.safe_text("\n".join(lines))
+                        raw_text = "\n".join(lines)
+                        if self.messaging is not None:
+                            # 走消息层：图片模式下多行推送转图（图片保留原文），
+                            # 文本回退时由 output_text() 补敏感词替换。
+                            chain = self.messaging.build_chain(event=None, command="mwsub", text=raw_text)
+                        else:
+                            safe = self.text.safe_text(raw_text)
+                            mask = getattr(self.text, "mask_sensitive", None)
+                            if callable(mask):
+                                safe = mask(safe)
+                            chain = [Comp.Plain(safe)]
 
                         sent = await self.context.send_message(
                             umo,
-                            MessageChain(chain=[Comp.Plain(text)]),
+                            MessageChain(chain=chain),
                         )
                         if sent is False:
                             logger.warning(f"订阅推送失败（会话不可用）：{umo}")

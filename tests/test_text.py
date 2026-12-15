@@ -72,6 +72,33 @@ class TextTest(unittest.TestCase):
         service = TextService(settings())
         self.assertEqual(service.safe_text(""), "")
 
+    def test_image_mode_keeps_raw_text(self):
+        """output_image 打开时 safe_text 只做繁简，图片出口要保留原文（同 jm）。"""
+        service = TextService(settings(output_image=True))
+        self.assertEqual(service.safe_text("巨乳人妻"), "巨乳人妻")
+        self.assertEqual(service.safe_text("性交"), "性交")
+
+    def test_image_mode_text_path_still_masks(self):
+        """图片模式下文本出口必须自己补 mask_sensitive，否则短状态会漏词。"""
+        service = TextService(settings(output_image=True))
+        self.assertEqual(service.mask_sensitive("巨乳人妻"), "juru人妻")
+        self.assertEqual(service.mask_sensitive("性交"), "xingjiao")
+
+    def test_image_mode_off_safe_text_masks(self):
+        service = TextService(settings(output_image=False))
+        self.assertEqual(service.safe_text("巨乳人妻"), "juru人妻")
+
+    def test_mask_sensitive_respects_switch_and_empty(self):
+        self.assertEqual(TextService(settings()).mask_sensitive(""), "")
+        self.assertEqual(
+            TextService(settings(sensitive_filter=False)).mask_sensitive("巨乳"), "巨乳"
+        )
+
+    def test_mask_sensitive_does_not_simplify(self):
+        """mask_sensitive 只替换敏感词；繁简转换留在 safe_text。"""
+        service = TextService(settings())
+        self.assertEqual(service.mask_sensitive("測試巨乳"), "測試juru")
+
 
 if __name__ == "__main__":
     unittest.main()
